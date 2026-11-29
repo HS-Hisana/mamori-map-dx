@@ -309,6 +309,7 @@
                         </p>
 
                         <input type="text" id="route-destination-input" placeholder="目的地を入力(例:岡山駅, 公園, コンビニ)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                        <div id="route-dest-candidates" class="hidden"></div>
 
                         <div class="space-y-1.5">
                             <div class="text-[11px] font-bold text-slate-500">ワンタップでよく行く場所を比較:</div>
@@ -1176,9 +1177,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="search" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.11（最新）｜地名検索の改善：日本語表示と候補から選べるように</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">地名を入力して探すとき、外国（がいこく）の地名も日本語で表示されるようにしました。検索の結果が複数あるときは候補を一覧で出し、タップして選べます。「岡山駅」のように、地名のままでは見つからない駅は「岡山」でも探して候補に出します。施設の名前検索も日本語で表示されるようにしました。近くの施設を探すときは、外国語の名前があっても日本語の名前があれば日本語で表示します。</p>
+                </div>
 <div data-ver-type="review" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.10（最新）｜審査員レビューの改善：言葉・ルートまとめ・はじめての流れ</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.10｜審査員レビューの改善：言葉・ルートまとめ・はじめての流れ</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">最終審査に向けて、審査員レビューの改善を入れました。ボタンの言葉を分かりやすくし（「地図で近くの危険をチェックする」「危険を見つけたら、みんなに教える」など）、ルート比較の結果を「おすすめ・理由・時間と距離」の3行でまとめました。ログイン後は「ログインできました。ニックネーム：○○」と1行で分かります。ログインしなくても地図と危険メモは見られ、投稿するときだけログインを求めます。地図の初期表示は危険メモだけで、警察・消防・施設は凡例のチェックで切り替えられます。文字サイズの初期設定は「大」にしました。はじめて使うときに気になる危険を3つまで選ぶと、その種類だけ表示します。重なったピンは数字の丸にまとまり、タップすると一覧が出ます。</p>
@@ -3500,25 +3508,67 @@
             drawTwoRoutesComparison("JR岡山駅", 34.6665, 133.9180);
         }
 
+        // 地名検索の言語は表示言語に合わせる（やさしい日本語は日本語として扱う）。
+        function getSearchLang() {
+            return currentLang === "easy-ja" ? "ja" : currentLang;
+        }
+        async function searchNominatim(q, limit) {
+            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=${limit}&accept-language=${encodeURIComponent(getSearchLang())}`;
+            const res = await withTimeout(fetch(url), 3500);
+            if (!res.ok) return [];
+            const list = await res.json();
+            return Array.isArray(list) ? list : [];
+        }
+        function shortPlaceName(displayName) {
+            return (displayName || "").split(",")[0].trim();
+        }
+        // ルート目的地の候補一覧を作る（Ver.8.11）。
+        function buildRouteDestCandidates(list) {
+            return list.map((d, i) => `<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5"><span>📍 ${escHtml(shortPlaceName(d.display_name))}<br><span class="text-slate-500">${escHtml(d.display_name)}</span></span><button type="button" onclick="chooseRouteDestCandidate(${i})" class="px-2 py-1 bg-indigo-600 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap">ここへ行く</button></div>`).join("");
+        }
+        function chooseRouteDestCandidate(i) {
+            const d = (window._routeDestCandidates || [])[i];
+            if (!d) return;
+            const box = document.getElementById("route-dest-candidates");
+            if (box) { box.innerHTML = ""; box.classList.add("hidden"); }
+            drawTwoRoutesComparison(shortPlaceName(d.display_name), parseFloat(d.lat), parseFloat(d.lon));
+        }
         async function searchAndCompareRoutes() {
             const query = (document.getElementById("route-destination-input").value || "").trim();
             if (!query) {
                 showToast("目的地を入力するか、下の「近くの駅・コンビニ・避難所」を押してください。");
                 return;
             }
+            const box = document.getElementById("route-dest-candidates");
+            if (box) { box.innerHTML = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">「${escHtml(query)}」を探しています…</p>`; box.classList.remove("hidden"); }
             try {
-                const res = await withTimeout(
-                    fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`),
-                    3500
-                );
-                if (res.ok) {
-                    const list = await res.json();
-                    if (list && list.length > 0) {
-                        drawTwoRoutesComparison(query, parseFloat(list[0].lat), parseFloat(list[0].lon));
-                        return;
+                const jobs = [searchNominatim(query, 5)];
+                if (query.length > 1 && query.endsWith("駅")) jobs.push(searchNominatim(query.slice(0, -1), 3));
+                const settled = await Promise.allSettled(jobs);
+                const seen = new Set();
+                const merged = [];
+                for (const s of settled) {
+                    if (s.status !== "fulfilled") continue;
+                    for (const d of s.value) {
+                        const key = `${parseFloat(d.lat).toFixed(4)},${parseFloat(d.lon).toFixed(4)}`;
+                        if (seen.has(key)) continue;
+                        seen.add(key);
+                        merged.push(d);
                     }
                 }
+                const list = merged.slice(0, 6);
+                if (list.length === 1) {
+                    if (box) { box.innerHTML = ""; box.classList.add("hidden"); }
+                    drawTwoRoutesComparison(shortPlaceName(list[0].display_name), parseFloat(list[0].lat), parseFloat(list[0].lon));
+                    return;
+                }
+                if (list.length > 1) {
+                    window._routeDestCandidates = list;
+                    if (box) box.innerHTML = `<div class="bg-white p-3.5 rounded-2xl border border-indigo-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-indigo-900">📍 「${escHtml(query)}」の候補（タップして選んでください）</h3>` + buildRouteDestCandidates(list) + `<button type="button" onclick="document.getElementById('route-dest-candidates').classList.add('hidden')" class="px-2 py-1 bg-slate-100 border border-slate-300 text-slate-700 rounded-lg text-[11px] font-bold cursor-pointer">閉じる</button></div>`;
+                    return;
+                }
             } catch {}
+            if (box) { box.innerHTML = ""; box.classList.add("hidden"); }
             drawTwoRoutesComparison(query, currentUserLocation.lat - 0.008, currentUserLocation.lng + 0.004);
         }
 
@@ -4104,7 +4154,7 @@
                 const res = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: q });
                 if (!res.ok) throw new Error("overpass " + res.status);
                 const data = await res.json();
-                const found = (data.elements || []).map((el) => ({ name: el.tags.name, cat: el.tags.amenity === "school" ? "学校" : el.tags.shop ? "お店" : "公共", lat: el.lat || (el.center || {}).lat, lng: el.lon || (el.center || {}).lon })).filter((f) => f.lat && !getFacilities().some((g) => g.name === f.name));
+                const found = (data.elements || []).map((el) => ({ name: el.tags["name:ja"] || el.tags.name, cat: el.tags.amenity === "school" ? "学校" : el.tags.shop ? "お店" : "公共", lat: el.lat || (el.center || {}).lat, lng: el.lon || (el.center || {}).lon })).filter((f) => f.lat && !getFacilities().some((g) => g.name === f.name));
                 if (!found.length) { if (box) box.innerHTML = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">近くに未登録の施設は見つかりませんでした。</p>`; return; }
                 if (box) box.innerHTML = `<div class="bg-white p-3.5 rounded-2xl border border-emerald-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-emerald-900">🔍 近くで見つかった施設</h3>` + found.map((f, i) => `<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5"><span>🏬 ${escHtml(f.name)}（${escHtml(f.cat)}）</span><button type="button" onclick="addDiscoveredFacility(${i})" class="px-2 py-1 bg-emerald-600 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap">登録する</button></div>`).join("") + `</div>`;
                 window._discoveredFacilities = found;
@@ -4118,7 +4168,7 @@
             if (!q) { alert("場所名を入力してください。"); return; }
             if (box) box.innerHTML = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">「${escHtml(q)}」を世界中から探しています…</p>`;
             try {
-                const res = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=5&q=" + encodeURIComponent(q), { headers: { "Accept": "application/json" } });
+                const res = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=" + encodeURIComponent(getSearchLang()) + "&q=" + encodeURIComponent(q), { headers: { "Accept": "application/json" } });
                 if (!res.ok) throw new Error("nominatim " + res.status);
                 const data = await res.json();
                 if (!data.length) { if (box) box.innerHTML = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">「${escHtml(q)}」は見つかりませんでした。別の名前でお試しください。</p>`; return; }
