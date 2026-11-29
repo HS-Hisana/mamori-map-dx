@@ -1177,9 +1177,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="own-delete" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.14（最新）｜自分の投稿を削除できるように・登録利用者数の集計を直す</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">自分の投稿した危険メモに「🗑️ 削除」ボタンが付きました。押すと確認のあと自分の投稿だけが消えます（ほかの人の投稿は消せません）。削除すると投稿でもらった+5ptは戻ります。利用状況レポートの「登録利用者数」は、今までこの端末で作ったアカウントだけを数えていたため、ほかの端末で登録した人が増えても変わりませんでした。共有のランキングの人数と合わせるように直し、登録した人が増えると数も増えるようになりました。</p>
+                </div>
 <div data-ver-type="nearby-facilities" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.13（最新）｜施設・お店の一覧は今いる場所の近くから表示</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.13｜施設・お店の一覧は今いる場所の近くから表示</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">「施設・お店」を開くと、今いる場所（GPS）の近く1.2kmにある施設やお店が一覧の一番上に出るようになりました。違う都道府県で開いても、その現地の近くのお店が表示されます。近い順に並び、タップすると地図で場所が見られ、「登録する」を押すと自分の施設として保存できます。登録済みの施設はその下に表示されます。GPSが使えないときは今までどおり登録済みの施設だけが表示されます。</p>
@@ -3107,6 +3114,11 @@
                     : `<button type="button" onclick="openReportConfirmModal('${spot.id}')" class="ml-auto text-[10px] text-slate-400 hover:text-red-600 font-bold cursor-pointer whitespace-nowrap">
                             通報
                        </button>`;
+                const deleteBtnHtml = isMine
+                    ? `<button type="button" onclick="deleteOwnSpot('${spot.id}')" class="px-2.5 py-1 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-[11px] font-bold cursor-pointer whitespace-nowrap">
+                            🗑️ 削除
+                       </button>`
+                    : "";
 
                 const displayText = currentLang === "easy-ja" ? (spot.easyMemo || spot.memo) : spot.memo;
                 const card = document.createElement("div");
@@ -3137,6 +3149,7 @@
                         </button>
                         ${confirmBtnHtml}
                         ${reportBtnHtml}
+                        ${deleteBtnHtml}
                     </div>
                 `;
                 container.appendChild(card);
@@ -3274,6 +3287,21 @@
                     await fsOps.updateDoc(ref, { confirmCount: nextCount, confirmedBy: confirmedList, resolved: spot.resolved });
                 } catch {}
             }
+        }
+
+        async function deleteOwnSpot(spotId) {
+            const spot = (spotsData || []).find((s) => s && s.id === spotId);
+            if (!spot || !isOwnSpot(spot)) return;
+            if (!confirm("自分の投稿を削除しますか？\n「" + (spot.category || "") + "」の危険メモを削除します。この操作は取り消せません。")) return;
+            spotsData = (spotsData || []).filter((s) => s && s.id !== spotId);
+            saveLocalSpots();
+            const isServerSpot = spot.id && !String(spot.id).startsWith("spot-");
+            if (isServerSpot && fbDb && fsOps && firebaseTransportUser) {
+                try { await withTimeout(fsOps.deleteDoc(fsOps.doc(fbDb, "artifacts", appId, "public", "data", "danger_spots", spot.id)), 3500); } catch {}
+            }
+            addPoints(-5, "post");
+            renderDangerSpots();
+            showToast("🗑️ 自分の投稿を削除しました。（投稿でもらった+5ptを戻しました）");
         }
 
         function openReportConfirmModal(spotId) {
@@ -4624,12 +4652,15 @@ return (spotsData || []).filter((s) => s &&!s.deletedByReport && (s.reports || 0
 function computeUsageStats() {
 loadLocalAccounts();
 const accounts = Array.from(fallbackMemoryAccounts.values());
+const registeredIds = new Set(accounts.map((a) => a && a.accountId).filter(Boolean));
+(leaderboardData || []).forEach((e) => { if (e && e.accountId) registeredIds.add(e.accountId); });
+const registeredCount = Math.max(registeredIds.size, accounts.length);
 const spots = activeSpotsForReport();
 const feedback = loadUsageFeedback();
 const resolved = spots.filter((s) => s.resolved).length;
 const thanks = spots.reduce((n, s) => n + (s.thanks || 0), 0);
 const avgRating = feedback.length? feedback.reduce((n, f) => n + (f.rating || 0), 0) / feedback.length: 0;
-return { accounts, spots, feedback, resolved, thanks, avgRating};
+return { accounts, registeredCount, spots, feedback, resolved, thanks, avgRating};
 }
 function last6Months() {
 const now = new Date();
@@ -4660,7 +4691,7 @@ return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 function renderUsageReport() {
 const body = document.getElementById("usage-report-modal-body");
 if (!body) return;
-const { accounts, spots, feedback, resolved, thanks, avgRating} = computeUsageStats();
+const { accounts, registeredCount, spots, feedback, resolved, thanks, avgRating} = computeUsageStats();
 const months = last6Months();
 const accByMonth = new Map();
 const spotByMonth = new Map();
@@ -4760,7 +4791,7 @@ body.innerHTML = `
 <p class="text-[11px] text-slate-500">※数字はすべてこの端末の実際の登録・投稿データから集計したものです。</p>
 </div>
 <div class="grid grid-cols-3 gap-2">
-${statCard("👥", "登録利用者数", accounts.length + "人")}
+${statCard("👥", "登録利用者数", registeredCount + "人")}
 ${statCard("📍", "危険メモ投稿数", spots.length + "件")}
 ${statCard("✅", "安全に改善済み", resolved + "件")}
 ${statCard("👍", "ありがとう総数", thanks + "回")}
@@ -4868,11 +4899,11 @@ done();
 } catch { showToast("コピーできませんでした。");}
 }
 function buildReportSummary() {
-const { accounts, spots, feedback, resolved, thanks, avgRating} = computeUsageStats();
+const { accounts, registeredCount, spots, feedback, resolved, thanks, avgRating} = computeUsageStats();
 const prefRows = countBy(spots, (s) => estimatePrefecture(s.lat, s.lng));
 const catRows = countBy(spots, (s) => s.category);
 return `
-登録利用者数：${accounts.length}人／危険メモ投稿数：${spots.length}件／安全に改善済み：${resolved}件／ありがとう総数：${thanks}回／感想：${feedback.length}件（平均★${feedback.length? avgRating.toFixed(1): "—"}/5）
+登録利用者数：${registeredCount}人／危険メモ投稿数：${spots.length}件／安全に改善済み：${resolved}件／ありがとう総数：${thanks}回／感想：${feedback.length}件（平均★${feedback.length? avgRating.toFixed(1): "—"}/5）
 メモが多い都道府県：${prefRows.length? prefRows[0][0] + " " + prefRows[0][1] + "件": "なし"}
 メモが多いカテゴリ：${catRows.length? catRows[0][0] + " " + catRows[0][1] + "件": "なし"}
 （端末内の実データから集計。都道府県は投稿座標からの概算です）`;
@@ -4881,11 +4912,11 @@ function copyReportSummary() {
 copyTextToClipboard(buildReportSummary(), "📋 要約文をコピーしました");
 }
 function downloadReportCSV() {
-const { accounts, spots, feedback, resolved, thanks, avgRating} = computeUsageStats();
+const { accounts, registeredCount, spots, feedback, resolved, thanks, avgRating} = computeUsageStats();
 const q = (v) => '"' + String(v == null? "": v).replace(/"/g, '""') + '"';
 const lines = ["まもりマップ DX 利用状況レポート"];
 lines.push(`集計日,${new Date().toLocaleDateString("ja-JP")}`);
-lines.push(`登録利用者数,${accounts.length}`);
+lines.push(`登録利用者数,${registeredCount}`);
 lines.push(`危険メモ投稿数,${spots.length}`);
 lines.push(`安全に改善済み,${resolved}`);
 lines.push(`ありがとう総数,${thanks}`);
