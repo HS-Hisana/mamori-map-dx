@@ -1177,9 +1177,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="route-time" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.12（最新）｜道順の時間を「時間+分」で表示</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">道順の時間を「分」だけの表示から「時間+分」に変えました。たとえば芳泉高校からJR岡山駅までの徒歩は「約67分」ではなく「約1時間7分」と表示されます。60分未満のときは今までどおり「○分」と表示します。ルート比較の3行まとめ、ルートの所要時間、GPS連動の残り時間のすべてで同じ表示にしました。</p>
+                </div>
 <div data-ver-type="search" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.11（最新）｜地名検索の改善：日本語表示と候補から選べるように</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.11｜地名検索の改善：日本語表示と候補から選べるように</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">地名を入力して探すとき、外国（がいこく）の地名も日本語で表示されるようにしました。検索の結果が複数あるときは候補を一覧で出し、タップして選べます。「岡山駅」のように、地名のままでは見つからない駅は「岡山」でも探して候補に出します。施設の名前検索も日本語で表示されるようにしました。近くの施設を探すときは、外国語の名前があっても日本語の名前があれば日本語で表示します。</p>
@@ -1676,9 +1683,17 @@
         // OSRMの歩行者ルートが返す duration はあてにならない（芳泉高校→JR岡山駅
         // 5,336mで622秒＝時速約32kmと返ってきて「約10分」と表示されていた）ため、
         // durationSec は使わない。GPS連動の残り時間表示も同じ80m/分換算。
+        // 分を「時間+分」で表示する（Ver.8.12）。60分未満は「○分」のまま。
+        function formatWalkTime(mins) {
+            const m = Math.max(1, Math.round(mins));
+            if (m < 60) return `${m}分`;
+            const h = Math.floor(m / 60);
+            const r = m % 60;
+            return r === 0 ? `${h}時間` : `${h}時間${r}分`;
+        }
         function formatWalkStats(distanceM, durationSec) {
             const mins = Math.max(1, Math.round(distanceM / 80));
-            return `徒歩 約${mins}分（${Math.round(distanceM)}m）`;
+            return `徒歩 約${formatWalkTime(mins)}（${Math.round(distanceM)}m）`;
         }
         function remainingAlongRouteMeters(lat, lng, coords) {
             if (!coords || coords.length < 2) return haversineMeters(lat, lng, coords?.[coords.length-1]?.[0] ?? lat, coords?.[coords.length-1]?.[1] ?? lng);
@@ -1700,10 +1715,10 @@
             const mins = Math.max(1, Math.round(rem / 80));
             const off = distanceToPolylineMeters(currentUserLocation.lat, currentUserLocation.lng, activeRoute.safeCoords);
             el.innerText = activeRoute.isFallback
-                ? `📍 現在地から残り約${Math.round(rem)}m・徒歩約${mins}分（模式線表示中）`
+                ? `📍 現在地から残り約${Math.round(rem)}m・徒歩約${formatWalkTime(mins)}（模式線表示中）`
                 : (off > 45
-                    ? `⚠️ ルートから約${Math.round(off)}m外れています。残り約${Math.round(rem)}m・徒歩約${mins}分`
-                    : `📍 現在地から残り約${Math.round(rem)}m・徒歩約${mins}分（GPS連動）`);
+                    ? `⚠️ ルートから約${Math.round(off)}m外れています。残り約${Math.round(rem)}m・徒歩約${formatWalkTime(mins)}`
+                    : `📍 現在地から残り約${Math.round(rem)}m・徒歩約${formatWalkTime(mins)}（GPS連動）`);
             const safeEl = document.getElementById("safe-route-stats");
             if (safeEl && activeRoute.safeDistance) safeEl.innerText = formatWalkStats(Math.max(rem, 0), rem / 80 * 60) + "（残り）";
         }
@@ -3585,7 +3600,7 @@
             else reason = "どちらのルートも危険スポットは0件です。緑の安全ルートがおすすめです";
             const dangerNote = dangerCount > 0 ? `赤は${catLabel}を${dangerCount}か所通ります` : "赤も危険スポットは0件です";
             const line1 = "おすすめ：緑の安全ルート" + (isFallback ? "（目安の模式線で表示しています）" : "");
-            return [line1, `理由：${reason}`, `緑：${safeMin}分・${safeKm}km、赤：${dangerMin}分・${dangerKm}km（${dangerNote}）`];
+            return [line1, `理由：${reason}`, `緑：${formatWalkTime(safeMin)}・${safeKm}km、赤：${formatWalkTime(dangerMin)}・${dangerKm}km（${dangerNote}）`];
         }
 
         async function drawTwoRoutesComparison(destName, destLat, destLng, isRefresh = false) {
