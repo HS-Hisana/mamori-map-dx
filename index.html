@@ -1177,9 +1177,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="nearby-facilities" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.13（最新）｜施設・お店の一覧は今いる場所の近くから表示</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">「施設・お店」を開くと、今いる場所（GPS）の近く1.2kmにある施設やお店が一覧の一番上に出るようになりました。違う都道府県で開いても、その現地の近くのお店が表示されます。近い順に並び、タップすると地図で場所が見られ、「登録する」を押すと自分の施設として保存できます。登録済みの施設はその下に表示されます。GPSが使えないときは今までどおり登録済みの施設だけが表示されます。</p>
+                </div>
 <div data-ver-type="route-time" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.12（最新）｜道順の時間を「時間+分」で表示</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.12｜道順の時間を「時間+分」で表示</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">道順の時間を「分」だけの表示から「時間+分」に変えました。たとえば芳泉高校からJR岡山駅までの徒歩は「約67分」ではなく「約1時間7分」と表示されます。60分未満のときは今までどおり「○分」と表示します。ルート比較の3行まとめ、ルートの所要時間、GPS連動の残り時間のすべてで同じ表示にしました。</p>
@@ -4082,7 +4089,19 @@
             const toiletOnly = (document.getElementById("facility-toilet-only") || {}).checked;
             const trashOnly = (document.getElementById("facility-trash-only") || {}).checked;
             const list = getFacilities().filter((f) => (!q || f.name.includes(q)) && (!cat || f.cat === cat) && (!toiletOnly || f.toilet === "yes") && (!trashOnly || f.trash === "yes"));
-            listEl.innerHTML = list.length ? list.map((f) => {
+            // 「今いる場所の近く」を一覧の一番上に出す（Ver.8.13）。
+            // トイレ・ゴミ箱の絞り込み中は、情報が未確認の近くの施設は出さない。
+            let nearbyHtml = "";
+            const showNearby = !toiletOnly && !trashOnly;
+            if (showNearby) {
+                if (window._nearbyFacilitiesLoading) {
+                    nearbyHtml = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">📍 今いる場所の近くの施設を探しています…</p>`;
+                } else if (window._nearbyFacilities) {
+                    const nearbyIdx = window._nearbyFacilities.map((f, i) => ({ f, i })).filter(({ f }) => (!q || f.name.includes(q)) && (!cat || f.cat === cat));
+                    nearbyHtml = `<div class="bg-white p-3.5 rounded-2xl border border-emerald-200 shadow-sm space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><h3 class="font-extrabold text-emerald-900">📍 今いる場所の近く（${nearbyIdx.length}件）</h3><button type="button" onclick="refreshNearbyFacilitiesInList(true)" class="px-2 py-1 bg-emerald-600 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap">🔄 更新</button></div>` + (nearbyIdx.length ? nearbyIdx.map(({ f, i }) => `<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5"><span class="cursor-pointer" onclick="focusNearbyFacility(${i})">🏬 ${escHtml(f.name)}（${escHtml(f.cat)}・約${f.dist}m）</span><button type="button" onclick="addNearbyFacility(${i})" class="px-2 py-1 bg-emerald-600 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap">登録する</button></div>`).join("") : `<p class="text-slate-500">近く（1.2km以内）に未登録の施設は見つかりませんでした。</p>`) + `</div>`;
+                }
+            }
+            const registeredHtml = list.length ? list.map((f) => {
                 const offers = activeOffersFor(f.id);
                 return `<div class="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm space-y-1 text-xs cursor-pointer hover:border-violet-400" onclick="focusFacility('${f.id}')">
                     <div class="flex items-center justify-between gap-2"><span class="font-extrabold text-slate-900">🏬 ${escHtml(f.name)}</span><span class="text-[10px] bg-violet-100 text-violet-800 px-2 py-0.5 rounded-full font-bold whitespace-nowrap">${escHtml(f.cat)}</span></div>
@@ -4091,6 +4110,7 @@
                     ${offers.length ? `<div class="text-amber-800 font-bold">🎉 ${escHtml(offers[0].title)}${offers.length > 1 ? ` ほか${offers.length - 1}件` : ""}</div>` : ""}
                 </div>`;
             }).join("") : `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">条件に合う施設がありません。上の「🔍 近くの施設を探す」や「施設を登録する」から追加できます。</p>`;
+            listEl.innerHTML = nearbyHtml + (nearbyHtml && list.length ? `<div class="text-[11px] font-bold text-slate-500">登録済みの施設</div>` : "") + registeredHtml;
             const offers = getOffers();
             offersEl.innerHTML = offers.length ? offers.map((o) => {
                 const f = getFacilityById(o.facilityId);
@@ -4158,6 +4178,51 @@
             ["add-facility-name", "add-facility-desc", "add-facility-products", "add-facility-trash-note"].forEach((i) => { document.getElementById(i).value = ""; });
             renderFacilityPins(); renderFacilityList();
             alert("施設を登録しました。地図に🏬ピンが表示されます。");
+        }
+        // 施設・お店の一覧に「今いる場所の近く」を出す（Ver.8.13）。
+        // GPS現在地から半径1.2kmをOpenStreetMapで探す。5分以内の再取得や
+        // 300m以内の移動では取り直さない（通信を減らすため）。
+        async function refreshNearbyFacilitiesInList(force = false) {
+            const lat = (typeof currentUserLocation !== "undefined" && currentUserLocation) ? currentUserLocation.lat : DEFAULT_BASE_LAT;
+            const lng = (typeof currentUserLocation !== "undefined" && currentUserLocation) ? currentUserLocation.lng : DEFAULT_BASE_LNG;
+            const now = Date.now();
+            const prev = window._nearbyFacilitiesLoc;
+            if (!force && window._nearbyFacilities && prev && (now - (window._nearbyFacilitiesAt || 0) < 5 * 60 * 1000) && typeof haversineMeters === "function" && haversineMeters(lat, lng, prev.lat, prev.lng) < 300) return;
+            window._nearbyFacilitiesLoading = true;
+            renderFacilityList();
+            try {
+                const q = `[out:json][timeout:20];(node["name"]["amenity"~"school|hospital|pharmacy|post_office|police"](around:1200,${lat},${lng});node["name"]["shop"](around:1200,${lat},${lng});way["name"]["amenity"~"school|hospital"](around:1200,${lat},${lng}););out center 60;`;
+                const res = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: q });
+                if (!res.ok) throw new Error("overpass " + res.status);
+                const data = await res.json();
+                const found = (data.elements || []).map((el) => ({ name: el.tags["name:ja"] || el.tags.name, cat: el.tags.amenity === "school" ? "学校" : el.tags.shop ? "お店" : "公共", lat: el.lat || (el.center || {}).lat, lng: el.lon || (el.center || {}).lon })).filter((f) => f.lat && !getFacilities().some((g) => g.name === f.name));
+                found.forEach((f) => { f.dist = Math.round(haversineMeters(lat, lng, f.lat, f.lng)); });
+                found.sort((a, b) => a.dist - b.dist);
+                window._nearbyFacilities = found;
+                window._discoveredFacilities = found;
+                window._nearbyFacilitiesAt = now;
+                window._nearbyFacilitiesLoc = { lat, lng };
+            } catch (e) {
+                if (!window._nearbyFacilities) window._nearbyFacilities = [];
+            } finally {
+                window._nearbyFacilitiesLoading = false;
+                renderFacilityList();
+            }
+        }
+        function focusNearbyFacility(i) {
+            const f = (window._nearbyFacilities || [])[i];
+            if (!f || !map) return;
+            map.setView([f.lat, f.lng], 17);
+        }
+        function addNearbyFacility(i) {
+            const f = (window._nearbyFacilities || [])[i]; if (!f) return;
+            const extra = facilityStoreGet(FACILITY_STORE_KEYS.extra);
+            extra.push({ id: "user-" + Date.now() + "-nearby-" + i, name: f.name, cat: f.cat, desc: "OpenStreetMapのデータから登録した施設です。説明やトイレ・ゴミ箱の情報は未確認です。", products: "", toilet: "unknown", trash: "unknown", trashNote: "", lat: f.lat, lng: f.lng });
+            facilityStoreSet(FACILITY_STORE_KEYS.extra, extra);
+            if (window._nearbyFacilities) window._nearbyFacilities = window._nearbyFacilities.filter((g) => g.name !== f.name);
+            if (window._discoveredFacilities) window._discoveredFacilities = window._discoveredFacilities.filter((g) => g.name !== f.name);
+            renderFacilityPins(); renderFacilityList();
+            alert(`「${f.name}」を登録しました。`);
         }
         async function discoverNearbyFacilities() {
             const box = document.getElementById("discover-results");
@@ -4231,6 +4296,7 @@
             const extra = facilityStoreGet(FACILITY_STORE_KEYS.extra);
             extra.push({ id: "user-" + Date.now() + "-" + i, name: f.name, cat: f.cat, desc: "OpenStreetMapのデータから登録した施設です。説明やトイレ・ゴミ箱の情報は未確認です。", products: "", toilet: "unknown", trash: "unknown", trashNote: "", lat: f.lat, lng: f.lng });
             facilityStoreSet(FACILITY_STORE_KEYS.extra, extra);
+            if (window._nearbyFacilities) window._nearbyFacilities = window._nearbyFacilities.filter((g) => g.name !== f.name);
             renderFacilityPins(); renderFacilityList(); discoverNearbyFacilities();
             alert(`「${f.name}」を登録しました。`);
         }
@@ -4407,7 +4473,7 @@
             });
             if (tabName === "list") renderDangerSpots();
             if (tabName === "official") renderOfficialAlertsAndMapPins();
-            if (tabName === "facility") { renderFacilityList(); renderFacilityPins(); }
+            if (tabName === "facility") { renderFacilityList(); renderFacilityPins(); refreshNearbyFacilitiesInList(); }
         }
 
         function setTargetFilter(val) {
