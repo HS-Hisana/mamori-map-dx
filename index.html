@@ -1177,9 +1177,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="points-sync" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.15（最新）｜ポイントがたまにリセットされるのを直す</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">ポイントがたまに0や古い値に戻ることがありました。原因は、ポイントが端末とサーバーの2か所にあり、サーバー側の書き込みが遅れたり失敗したりすると古いサーバー側の値で上書きされていたことです。読み込むときは端末とサーバーのうち多い方を採用し、採用した値をサーバーにも書き戻すようにしました。サーバーにアカウントの記録が無い場合も、ポイントを保存できるようにしました。</p>
+                </div>
 <div data-ver-type="own-delete" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.14（最新）｜自分の投稿を削除できるように・登録利用者数の集計を直す</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.14｜自分の投稿を削除できるように・登録利用者数の集計を直す</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">自分の投稿した危険メモに「🗑️ 削除」ボタンが付きました。押すと確認のあと自分の投稿だけが消えます（ほかの人の投稿は消せません）。削除すると投稿でもらった+5ptは戻ります。利用状況レポートの「登録利用者数」は、今までこの端末で作ったアカウントだけを数えていたため、ほかの端末で登録した人が増えても変わりませんでした。共有のランキングの人数と合わせるように直し、登録した人が増えると数も増えるようになりました。</p>
@@ -1934,6 +1941,28 @@
             }
         }
 
+        // ポイントの取り合い防止（Ver.8.15）：サーバーと端末でポイントが食い違うときは多い方を採用する。
+        // サーバーへの書き込みが遅れたり失敗したりするとサーバー側が古いままになり、起動時の復元で
+        // ポイントが古い値に戻ってしまうため、読み込み時に必ず端末側の値と比べて多い方を使う。
+        function bestKnownPoints(email, serverPoints, serverEarned) {
+            let points = Math.max(0, serverPoints || 0);
+            let earned = Math.max(0, serverEarned ?? serverPoints ?? 0);
+            try {
+                loadLocalAccounts();
+                const key = email ? String(email).trim() : "";
+                const local = (key && fallbackMemoryAccounts.get(key)) || (key && fallbackMemoryAccounts.get(key.toLowerCase())) || null;
+                if (local) {
+                    points = Math.max(points, local.points || 0);
+                    earned = Math.max(earned, local.earnedFromPostAndThanks ?? local.points ?? 0);
+                }
+            } catch {}
+            if (activeAccount && email && activeAccount.email && String(activeAccount.email).trim().toLowerCase() === String(email).trim().toLowerCase()) {
+                points = Math.max(points, userPoints || 0);
+                earned = Math.max(earned, userEarnedFromPostAndThanks || 0);
+            }
+            return { points: Math.min(MAX_POINTS, points), earned: Math.min(MAX_POINTS, earned) };
+        }
+
         async function restoreSavedAccountSession(user) {
             if (!user || !fbDb || !fsOps) return;
             try {
@@ -1946,19 +1975,21 @@
                         const accSnap = await withTimeout(fsOps.getDoc(accRef), 3000);
                         if (accSnap.exists()) {
                             const acc = accSnap.data();
+                            const merged = bestKnownPoints(acc.email, acc.points || 0, acc.earnedFromPostAndThanks ?? acc.points ?? 0);
                             activeAccount = {
                                 accountId: accSnap.id,
                                 email: acc.email,
                                 nickname: acc.nickname,
-                                points: Math.min(MAX_POINTS, acc.points || 0),
-                                earnedFromPostAndThanks: Math.min(MAX_POINTS, acc.earnedFromPostAndThanks ?? acc.points ?? 0),
+                                points: Math.min(MAX_POINTS, merged.points),
+                                earnedFromPostAndThanks: Math.min(MAX_POINTS, merged.earned),
                                 strikes: acc.strikes || 0
                             };
                             userPoints = activeAccount.points;
                             userEarnedFromPostAndThanks = activeAccount.earnedFromPostAndThanks;
                             userReportStrikes = activeAccount.strikes;
-                            // サーバー側の最新ポイントでローカルも更新
+                            // サーバーと端末のうち多い方を採用し、サーバー側にも書き戻す（古いサーバー値で戻るのを防ぐ）
                             saveLocalSession(activeAccount);
+                            saveUserProfileToServer();
                             updateRankUI();
                             updateAuthHeaderAndModalUI();
                             renderDangerSpots();
@@ -1993,12 +2024,14 @@
             if (!fbDb || !fsOps || !firebaseTransportUser) return;
             try {
                 const accRef = fsOps.doc(fbDb, "artifacts", appId, "public", "data", "server_accounts", activeAccount.accountId);
-                await withTimeout(fsOps.updateDoc(accRef, {
+                await withTimeout(fsOps.setDoc(accRef, {
+                    email: activeAccount.email,
+                    nickname: activeAccount.nickname,
                     points: userPoints,
                     earnedFromPostAndThanks: userEarnedFromPostAndThanks,
                     strikes: userReportStrikes,
                     updatedAt: Date.now()
-                }), 3000);
+                }, { merge: true }), 3000);
             } catch {}
         }
 
@@ -2267,12 +2300,13 @@
                                 try { await withTimeout(fsOps.updateDoc(fsOps.doc(fbDb, "artifacts", appId, "public", "data", "server_accounts", matchedDoc.id), { passwordHash: matchedDoc.passwordHash, salt: matchedDoc.salt, hashAlgo: "pbkdf2", updatedAt: Date.now() }), 3500); } catch {}
                             }
                         }
+                        const mergedLogin = bestKnownPoints(matchedDoc.email, matchedDoc.points || 0, matchedDoc.earnedFromPostAndThanks ?? matchedDoc.points ?? 0);
                         activeAccount = {
                             accountId: matchedDoc.id,
                             email: matchedDoc.email,
                             nickname: matchedDoc.nickname,
-                            points: matchedDoc.points || 0,
-                            earnedFromPostAndThanks: matchedDoc.earnedFromPostAndThanks ?? matchedDoc.points ?? 0,
+                            points: mergedLogin.points,
+                            earnedFromPostAndThanks: mergedLogin.earned,
                             strikes: matchedDoc.strikes || 0
                         };
                         userPoints = activeAccount.points;
@@ -2280,6 +2314,7 @@
                         userReportStrikes = activeAccount.strikes;
                         sessionStorageType = isRememberMeChecked() ? "local" : "session";
                         saveLocalSession(activeAccount);
+                        saveUserProfileToServer();
                         await persistActiveAccountSession(activeAccount);
                         updateRankUI();
                         updateAuthHeaderAndModalUI();
