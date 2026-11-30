@@ -1177,9 +1177,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="own-posts" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.16（最新）｜別アカウントの自分の投稿も自分のものと判定する</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">アカウントを作り直すと、前の投稿が他人のものに見えて、自分で「ありがとう」や改善報告をしてポイントをもらえてしまう問題がありました。同じ端末・ブラウザで使った別アカウントの投稿や、投稿時の利用者IDが同じ投稿は、自分の投稿とみなすようにしました。自分の投稿には「ありがとう」も改善報告もできなくなり、ボタンも「自分の投稿」と表示されます。自分の投稿の削除ボタンも、別アカウントの自分の投稿に付くようになりました。</p>
+                </div>
 <div data-ver-type="points-sync" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.15（最新）｜ポイントがたまにリセットされるのを直す</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.15｜ポイントがたまにリセットされるのを直す</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">ポイントがたまに0や古い値に戻ることがありました。原因は、ポイントが端末とサーバーの2か所にあり、サーバー側の書き込みが遅れたり失敗したりすると古いサーバー側の値で上書きされていたことです。読み込むときは端末とサーバーのうち多い方を採用し、採用した値をサーバーにも書き戻すようにしました。サーバーにアカウントの記録が無い場合も、ポイントを保存できるようにしました。</p>
@@ -1868,7 +1875,18 @@
             if (!spot) return false;
             if (activeAccount && spot.authorAccountId === activeAccount.accountId) return true;
             if (!activeAccount && spot.authorAccountId === guestSessionId) return true;
-            if (firebaseTransportUser && spot.authorUid && spot.authorUid === firebaseTransportUser.uid && !activeAccount) return true;
+            // Same-device/browser old-account posts count as own (Ver.8.16).
+            // Re-registering made old posts look like someone else's, so the user could
+            // thank or confirm them and earn points. Judge by the local account list or the poster uid.
+            try {
+                loadLocalAccounts();
+                if (spot.authorAccountId && fallbackMemoryAccounts) {
+                    for (const a of fallbackMemoryAccounts.values()) {
+                        if (a && a.accountId === spot.authorAccountId) return true;
+                    }
+                }
+            } catch {}
+            if (firebaseTransportUser && spot.authorUid && spot.authorUid === firebaseTransportUser.uid) return true;
             return false;
         }
 
@@ -3135,7 +3153,11 @@
                            </button>`;
 
                 const confirmBtnHtml = !spot.resolved
-                    ? (hasConfirmed
+                    ? (isMine
+                        ? `<button type="button" class="px-2.5 py-1 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-[11px] font-bold cursor-not-allowed whitespace-nowrap">
+                                ✅ 自分の投稿 (${spot.confirmCount || 0}/3人)
+                           </button>`
+                        : hasConfirmed
                         ? `<button type="button" onclick="confirmSpotResolved('${spot.id}')" class="px-2.5 py-1 bg-emerald-200/70 text-emerald-800 border border-emerald-300 rounded-xl text-[11px] font-bold cursor-default whitespace-nowrap">
                                 ✅ 改善報告済 (${spot.confirmCount || 0}/3人)
                            </button>`
@@ -3293,6 +3315,10 @@
         async function confirmSpotResolved(spotId) {
             const spot = spotsData.find((s) => s.id === spotId);
             if (!spot || spot.resolved) return;
+            if (isOwnSpot(spot)) {
+                showToast("⚠️ 自分自身が投稿した危険メモの改善報告はできません");
+                return;
+            }
 
             const voterId = getCurrentVoterId();
             const confirmedList = Array.isArray(spot.confirmedBy) ? [...spot.confirmedBy] : [];
