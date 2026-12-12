@@ -134,6 +134,23 @@
             background: #cbd5e1;
             border-radius: 9999px;
         }
+        /* Ver.8.17: 地図の最大画面化（検索・ルート検索・地点選択時の投稿のみボタン表示） */
+        #maximized-toolbar { display: none; }
+        #maximized-post-btn { display: none; }
+        #maximized-panel-close { display: none; }
+        body.map-maximized > header { display: none; }
+        body.map-maximized #control-section { display: none; }
+        body.map-maximized.panel-open #control-section {
+            display: flex; position: fixed; left: 12px; right: 12px; bottom: 12px;
+            width: auto; max-width: 560px; margin: 0 auto; height: auto; max-height: 72vh;
+            z-index: 40; border-radius: 16px; overflow: hidden;
+        }
+        body.map-maximized #control-section nav,
+        body.map-maximized #panel-footer { display: none; }
+        body.map-maximized #maximized-panel-close { display: flex; }
+        body.map-maximized #map-section > div:not(#map):not(#maximized-toolbar):not(#proximity-alert-banner) { display: none !important; }
+        body.map-maximized #maximized-toolbar { display: flex; }
+        body.map-maximized.point-selected #maximized-post-btn { display: inline-block; }
     </style>
 </head>
 <body class="text-size-large flex flex-col h-screen overflow-hidden select-none sm:select-auto">
@@ -267,6 +284,10 @@
         <!-- 左側パネル（4タブ + スクロール中身 + 下部ダークバー）  -->
         <!-- ===================================================== -->
         <aside id="control-section" class="w-full md:w-[375px] lg:w-[410px] h-[54vh] md:h-full flex-none flex flex-col bg-white border-t md:border-t-0 md:border-r border-slate-200 z-20 shadow-lg">
+            <div id="maximized-panel-close" class="items-center justify-between px-3.5 py-2 bg-slate-100 border-b border-slate-200 flex-none">
+                <span class="text-xs font-extrabold text-slate-700">🗺️ 地図を最大化中</span>
+                <button type="button" onclick="closeMaximizedPanel()" class="px-3 py-1 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap">閉じる</button>
+            </div>
 
             <!-- 4タブナビゲーション -->
             <nav class="grid grid-cols-5 bg-white border-b border-slate-200 flex-none text-[11px] font-extrabold">
@@ -641,7 +662,7 @@
             </div>
 
             <!-- 左パネル最下部：ダークフッター -->
-            <div class="bg-[#0f172a] text-white px-3 py-2 flex items-center justify-between gap-2 text-[11px] flex-none">
+            <div id="panel-footer" class="bg-[#0f172a] text-white px-3 py-2 flex items-center justify-between gap-2 text-[11px] flex-none">
                 <div class="flex items-center gap-1.5 min-w-0">
                     <span id="footer-rank-icon">🔰</span>
                     <span id="footer-rank-text" class="font-bold truncate">見習い隊員 (0pt)</span>
@@ -672,6 +693,9 @@
                     <button type="button" onclick="simulateProximityDemo()" class="bg-amber-500 hover:bg-amber-600 text-white px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                         <i class="fa-solid fa-bullhorn text-xs"></i>
                         <span>音声警告体験</span>
+                    </button>
+                    <button type="button" onclick="enterMapMaximized()" class="bg-slate-900/90 hover:bg-slate-900 text-white px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                        <span>⛶ 地図を最大化</span>
                     </button>
                 </div>
 
@@ -744,6 +768,13 @@
                         閉じる
                     </button>
                 </div>
+            </div>
+            <!-- Ver.8.17: 最大画面化中のツールバー（検索・ルート検索・地点選択時の投稿のみ） -->
+            <div id="maximized-toolbar" class="absolute top-3 left-1/2 -translate-x-1/2 z-30 items-center justify-center gap-1.5 flex-wrap max-w-[96vw]">
+                <button type="button" onclick="openMaximizedPanel('search')" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">🔍 検索</button>
+                <button type="button" onclick="openMaximizedPanel('route')" class="bg-blue-700 hover:bg-blue-800 text-white px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">🧭 ルート検索</button>
+                <button type="button" id="maximized-post-btn" onclick="openMaximizedPanel('post')" class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">⚠️ この場所に危険を投稿</button>
+                <button type="button" onclick="exitMapMaximized()" class="bg-slate-900/90 hover:bg-slate-900 text-white px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">✕ 戻る</button>
             </div>
         </section>
     </main>
@@ -1177,9 +1208,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="map-maximize" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.17（最新）｜地図の最大画面化</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">地図の左上の「⛶ 地図を最大化」で、地図が画面いっぱいに広がります。最大化中も他の人の危険メモはそのまま見えて、ボタンは「🔍 検索」「🧭 ルート検索」と、地図をタップして地点を選んだときだけ出る「⚠️ この場所に危険を投稿」だけになります。検索やルート検索、投稿の画面は地図の上に重なって開き、「閉じる」で地図だけの表示に戻ります。「✕ 戻る」で元の画面に戻ります。</p>
+                </div>
 <div data-ver-type="own-posts" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.16（最新）｜別アカウントの自分の投稿も自分のものと判定する</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.16｜別アカウントの自分の投稿も自分のものと判定する</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">アカウントを作り直すと、前の投稿が他人のものに見えて、自分で「ありがとう」や改善報告をしてポイントをもらえてしまう問題がありました。同じ端末・ブラウザで使った別アカウントの投稿や、投稿時の利用者IDが同じ投稿は、自分の投稿とみなすようにしました。自分の投稿には「ありがとう」も改善報告もできなくなり、ボタンも「自分の投稿」と表示されます。自分の投稿の削除ボタンも、別アカウントの自分の投稿に付くようになりました。</p>
@@ -2930,7 +2968,51 @@
             if (coordEl) {
                 coordEl.innerText = `選択地点：緯度 ${lat.toFixed(4)} / 経度 ${lng.toFixed(4)}`;
             }
+            // Ver.8.17: 最大画面化中に地点を選んだら投稿ボタンを出す
+            if (isMapMaximized()) document.body.classList.add("point-selected");
         }
+
+        // ===== Ver.8.17: 地図の最大画面化 =====
+        // 最大化中は他の人のメモ（危険ピン）はそのまま見え、ボタンは
+        // 検索・ルート検索と、地点を選択したときだけ出る投稿ボタンのみ。
+        function isMapMaximized() {
+            return document.body.classList.contains("map-maximized");
+        }
+        function enterMapMaximized() {
+            document.body.classList.add("map-maximized");
+            document.body.classList.remove("panel-open");
+            document.body.classList.remove("point-selected");
+            try {
+                const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+                if (p && p.catch) p.catch(() => {});
+            } catch {}
+            setTimeout(() => { if (map) map.invalidateSize(); }, 60);
+        }
+        function exitMapMaximized() {
+            document.body.classList.remove("map-maximized");
+            document.body.classList.remove("panel-open");
+            document.body.classList.remove("point-selected");
+            try { if (document.fullscreenElement) document.exitFullscreen(); } catch {}
+            setTimeout(() => { if (map) map.invalidateSize(); }, 60);
+        }
+        function openMaximizedPanel(kind) {
+            switchTab(kind === "post" ? "post" : "route");
+            document.body.classList.add("panel-open");
+            if (kind === "search") {
+                setTimeout(() => {
+                    const el = document.getElementById("route-destination-input");
+                    if (el) el.focus();
+                }, 80);
+            }
+        }
+        function closeMaximizedPanel() {
+            document.body.classList.remove("panel-open");
+        }
+        document.addEventListener("fullscreenchange", () => {
+            // Escやスワイプで本物の全画面を抜けたら、最大化モードも一緒に抜ける
+            if (!document.fullscreenElement && isMapMaximized()) exitMapMaximized();
+            setTimeout(() => { if (map) map.invalidateSize(); }, 60);
+        });
 
         function useCurrentLocationForPost() {
             setSelectedPostLocation(currentUserLocation.lat, currentUserLocation.lng);
@@ -3274,7 +3356,7 @@
             document.getElementById("post-memo").value = "";
             document.getElementById("photo-preview-wrapper").classList.add("hidden");
             renderDangerSpots();
-            switchTab("list");
+            if (isMapMaximized()) { closeMaximizedPanel(); document.body.classList.remove("point-selected"); } else { switchTab("list"); }
             showToast("✅ 危険スポットを投稿しました！（+5pt｜※通報削除時は獲得ptの8割が減少します）");
             speakText("危険スポットを投稿しました。地域の安全へのご協力ありがとうございます。");
         }
