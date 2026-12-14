@@ -1209,9 +1209,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="traffic-datastore" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.19（最新）｜渋滞情報の表示を速く確実に</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">全国の交通量データを5分ごとに自動で集めて、GitHubのデータ置き場に置くようにしました。アプリはそこから読むので、中継サーバーを経由せず、表示が速くて確実になりました。データ置き場が古い・読めないときは、従来の取得方法に自動で切り替わります。</p>
+                </div>
 <div data-ver-type="traffic-search" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.18（最新）｜渋滞情報の正確化と検索の確実化</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.18｜渋滞情報の正確化と検索の確実化</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">渋滞・交通量は、公開済みの最新観測を自動で選んで表示するようにし（以前より新しいデータ）、観測時刻と何分前かを表示します。混み具合は多い方の方向の台数で4段階に分け、計測異常の地点は参考値として表示します。取得は1回にまとめて速くし、前回のデータを先に表示してから更新します。地点検索は、候補を重要度と距離で並び替えて県・国名と距離を表示するようにし、「岡山駅」が台湾の駅になるような間違いを防ぎます。見つからないときは、適当な場所へ案内せず、正直に「見つかりませんでした」と表示します。ロンドンのような遠くの地点も、場所そのものを地図に表示できるようになりました。</p>
@@ -4638,6 +4645,25 @@
         }
         // 混み具合は多い方の方向の台数（5分間）で4段階に分ける（Ver.8.18）。
         // 車線数が分からないため、あくまで目安。
+        // Ver.8.19: 交通量データ置き場（GitHub traffic-dataブランチ、5分ごとに
+        // 自動更新）。中継サーバー不要で速くて確実。古い・読めないときは
+        // 従来の直接取得（fetchTrafficRange）に切り替える。
+        const TRAFFIC_JSON_URL = "https://raw.githubusercontent.com/HS-Hisana/mamori-map-dx/traffic-data/traffic.json";
+        function parseTrafficJson(payload, lat, lng) {
+            if (!payload || !Array.isArray(payload.points) || !payload.slot) return null;
+            const points = payload.points.map((a) => {
+                const up = a[3] || 0, down = a[4] || 0;
+                return { code: a[0], lat: a[1], lng: a[2], up, down, total: up + down,
+                    busier: Math.max(up, down), bad: !!a[5], prev: a[6], hour: a[7],
+                    timeCode: payload.slot, dist: haversineMeters(lat, lng, a[1], a[2]) };
+            });
+            return { slot: payload.slot, points };
+        }
+        async function fetchTrafficFromGitHub(lat, lng) {
+            const res = await withTimeout(fetch(TRAFFIC_JSON_URL, { cache: "no-cache" }), 8000);
+            if (!res.ok) return null;
+            return parseTrafficJson(await res.json(), lat, lng);
+        }
         function trafficColor(busier) { return busier >= 90 ? "#dc2626" : busier >= 50 ? "#f97316" : busier >= 25 ? "#f59e0b" : "#10b981"; }
         function trafficLevel(busier) { return busier >= 90 ? "非常に多い" : busier >= 50 ? "多い" : busier >= 25 ? "やや多い" : "すいている"; }
         function setTrafficRadius(km) {
@@ -4687,6 +4713,19 @@
             const s = String(slot);
             return `更新：${s.slice(8, 10)}:${s.slice(10, 12)} の観測（約${trafficSlotMinutesAgo(slot)}分前）${suffix || ""}`;
         }
+        function showNoTrafficPoints(lat, lng, nearest, slot) {
+            const listEl = document.getElementById("traffic-list");
+            const upEl = document.getElementById("traffic-updated-at");
+            if (listEl) listEl.innerHTML = nearest
+                ? `<p class="bg-white p-3 rounded-2xl border border-slate-200 text-slate-700 leading-relaxed">現在地から半径${trafficRadiusKm}km以内に交通量の観測地点はありません。最寄りの観測地点は約${(nearest.dist / 1000).toFixed(1)}km先で、5分間の交通量は${nearest.total}台（${trafficLevel(nearest.busier)}）です。</p>`
+                : `<p class="bg-white p-3 rounded-2xl border border-slate-200 text-slate-700 leading-relaxed">現在地の近くに交通量の観測地点はありません。観測地点は国道などの一部のみです。</p>`;
+            if (trafficLayerGroup) trafficLayerGroup.clearLayers();
+            if (trafficLayerGroup && typeof L !== "undefined") {
+                L.circle([lat, lng], { radius: trafficRadiusKm * 1000, color: "#2563eb", weight: 2, fillOpacity: 0.05 }).addTo(trafficLayerGroup);
+            }
+            if (upEl && slot) upEl.innerText = trafficUpdatedLabel(slot);
+            trafficData = [];
+        }
         async function fetchTraffic(manual) {
             if (!trafficOn && !manual) return;
             const listEl = document.getElementById("traffic-list");
@@ -4703,9 +4742,23 @@
                 if (upEl) upEl.innerText = trafficUpdatedLabel(cache.points[0].timeCode, "・前回のデータ（更新中…）");
                 shownCache = cache;
             } else if (listEl) {
-                listEl.innerHTML = `<p class="text-slate-500">交通量を取得しています…（中継経由のため少し時間がかかります）</p>`;
+                listEl.innerHTML = `<p class="text-slate-500">交通量を取得しています…</p>`;
             }
             try {
+                const gh = await fetchTrafficFromGitHub(lat, lng).catch(() => null);
+                if (gh && trafficSlotMinutesAgo(gh.slot) <= 45) {
+                    trafficData = gh.points.filter((t) => t.dist <= trafficRadiusKm * 1000);
+                    if (!trafficData.length) {
+                        const nearest = gh.points.sort((a, b) => a.dist - b.dist)[0];
+                        showNoTrafficPoints(lat, lng, nearest, gh.slot);
+                        return;
+                    }
+                    renderTrafficPins(lat, lng);
+                    renderTrafficList();
+                    saveTrafficCache(lat, lng);
+                    if (upEl) upEl.innerText = trafficUpdatedLabel(gh.slot, `・${trafficData.length}地点`);
+                    return;
+                }
                 const data = await fetchTrafficRange(lat, lng, trafficRadiusKm, 85, 15);
                 const parsed = parseTrafficRange(data.features, lat, lng);
                 trafficData = parsed.points.filter((t) => t.dist <= trafficRadiusKm * 1000);
@@ -4713,15 +4766,7 @@
                     const wide = await fetchTrafficRange(lat, lng, 30, 40, 15).catch(() => null);
                     const wideParsed = wide ? parseTrafficRange(wide.features, lat, lng) : { slot: null, points: [] };
                     const nearest = wideParsed.points.sort((a, b) => a.dist - b.dist)[0];
-                    if (listEl) listEl.innerHTML = nearest
-                        ? `<p class="bg-white p-3 rounded-2xl border border-slate-200 text-slate-700 leading-relaxed">現在地から半径${trafficRadiusKm}km以内に交通量の観測地点はありません。最寄りの観測地点は約${(nearest.dist / 1000).toFixed(1)}km先で、5分間の交通量は${nearest.total}台（${trafficLevel(nearest.busier)}）です。</p>`
-                        : `<p class="bg-white p-3 rounded-2xl border border-slate-200 text-slate-700 leading-relaxed">現在地の近くに交通量の観測地点はありません。観測地点は国道などの一部のみです。</p>`;
-                    if (trafficLayerGroup) trafficLayerGroup.clearLayers();
-                    if (trafficLayerGroup && typeof L !== "undefined") {
-                        L.circle([lat, lng], { radius: trafficRadiusKm * 1000, color: "#2563eb", weight: 2, fillOpacity: 0.05 }).addTo(trafficLayerGroup);
-                    }
-                    if (upEl && wideParsed.slot) upEl.innerText = trafficUpdatedLabel(wideParsed.slot);
-                    trafficData = [];
+                    showNoTrafficPoints(lat, lng, nearest, wideParsed.slot);
                     return;
                 }
                 renderTrafficPins(lat, lng);
