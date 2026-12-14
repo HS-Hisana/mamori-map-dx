@@ -330,7 +330,7 @@
                             目的地までの実際の道路に沿って、「🛡️安全な迂回ルート(緑)」と「⚠️危険箇所を通るルート(赤)」の2つを同時に表示して比較します。
                         </p>
 
-                        <input type="text" id="route-destination-input" placeholder="目的地を入力(例:岡山駅, 公園, コンビニ)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                        <input type="text" id="route-destination-input" placeholder="目的地を入力（例：岡山駅、ロンドン、エッフェル塔）" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none">
                         <div id="route-dest-candidates" class="hidden"></div>
 
                         <div class="space-y-1.5">
@@ -403,7 +403,7 @@
                             <h3 class="font-extrabold text-slate-900">🚗 渋滞・交通量（ネットから取得）</h3>
                             <button type="button" onclick="toggleTraffic()" id="traffic-toggle-btn" class="px-3 py-1.5 bg-slate-600 hover:bg-slate-700 text-white rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap">表示する</button>
                         </div>
-                        <p class="text-[11px] text-slate-600 leading-relaxed">国土交通省・JARTICの公式「交通量API」から、全国の観測地点で実際に数えられた車の台数（5分間値）を地図に表示します。速度ではなく台数なので、渋滞そのものではなく渋滞の目安です。データは観測から約30分遅れです。</p>
+                        <p class="text-[11px] text-slate-600 leading-relaxed">国土交通省・JARTICの公式「交通量API」から、全国の観測地点で実際に数えられた車の台数（5分間値）を地図に表示します。速度ではなく台数なので、渋滞そのものではなく渋滞の目安です。データは観測から約15〜30分遅れて公開されるため、公開済みの最新分を自動で表示します。混み具合は多い方の方向の台数で4段階に分け、計測異常の地点は参考値として表示します。</p>
                         <div class="flex items-center gap-2 flex-wrap">
                             <span class="font-bold text-slate-500">範囲：</span>
                             <button type="button" onclick="setTrafficRadius(5)" id="traffic-radius-5" class="px-2.5 py-1 bg-blue-700 text-white rounded-lg text-[11px] font-extrabold cursor-pointer">5km</button>
@@ -1209,9 +1209,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="traffic-search" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.18（最新）｜渋滞情報の正確化と検索の確実化</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">渋滞・交通量は、公開済みの最新観測を自動で選んで表示するようにし（以前より新しいデータ）、観測時刻と何分前かを表示します。混み具合は多い方の方向の台数で4段階に分け、計測異常の地点は参考値として表示します。取得は1回にまとめて速くし、前回のデータを先に表示してから更新します。地点検索は、候補を重要度と距離で並び替えて県・国名と距離を表示するようにし、「岡山駅」が台湾の駅になるような間違いを防ぎます。見つからないときは、適当な場所へ案内せず、正直に「見つかりませんでした」と表示します。ロンドンのような遠くの地点も、場所そのものを地図に表示できるようになりました。</p>
+                </div>
 <div data-ver-type="map-maximize" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.17（最新）｜地図の最大画面化</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.17｜地図の最大画面化</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">地図の左上の「⛶ 地図を最大化」で、地図が画面いっぱいに広がります。最大化中も他の人の危険メモはそのまま見えて、ボタンは「🔍 検索」「🧭 ルート検索」と、地図をタップして地点を選んだときだけ出る「⚠️ この場所に危険を投稿」だけになります。検索やルート検索、投稿の画面は地図の上に重なって開き、「閉じる」で地図だけの表示に戻ります。「✕ 戻る」で元の画面に戻ります。</p>
@@ -3706,26 +3713,70 @@
         function getSearchLang() {
             return currentLang === "easy-ja" ? "ja" : currentLang;
         }
+        // 地点検索（Ver.8.18）：世界中どこでも確実に表示できるよう、候補を
+        // 「重要度＋種類の一致−距離」で並び替える。通信失敗はnull、結果なしは
+        // []を返して区別する（以前は見つからないと近くの適当な地点へ案内していた）。
         async function searchNominatim(q, limit) {
-            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=${limit}&accept-language=${encodeURIComponent(getSearchLang())}`;
-            const res = await withTimeout(fetch(url), 3500);
-            if (!res.ok) return [];
-            const list = await res.json();
-            return Array.isArray(list) ? list : [];
+            const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(q)}&limit=${limit}&accept-language=${encodeURIComponent(getSearchLang())}`;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const res = await withTimeout(fetch(url), 6000);
+                    if (!res.ok) continue;
+                    const list = await res.json();
+                    return Array.isArray(list) ? list : [];
+                } catch {}
+            }
+            return null;
+        }
+        function placeQueryVariants(query) {
+            const variants = [query];
+            const stripped = query.replace(/^(JR|ＪＲ)\s*/i, "").replace(/(駅|空港|港|大学|病院|公園|城|山|川|島|橋|寺|神社|市|区|町|村|県|府|都)$/, "");
+            if (stripped && stripped !== query) variants.push(stripped);
+            return variants;
+        }
+        function placeTypeBonus(query, d) {
+            const t = `${d.class || ""}/${d.type || ""}`;
+            if (query.endsWith("駅") && /railway\/(station|stop|halt)/.test(t)) return 0.3;
+            if (query.endsWith("空港") && /aeroway\/aerodrome/.test(t)) return 0.3;
+            if (query.endsWith("公園") && /leisure\/park/.test(t)) return 0.3;
+            if (query.endsWith("大学") && /amenity\/university/.test(t)) return 0.3;
+            if (query.endsWith("病院") && /amenity\/hospital/.test(t)) return 0.3;
+            if (query.endsWith("城") && /historic\/castle/.test(t)) return 0.3;
+            if (query.endsWith("山") && /natural\/(peak|volcano)/.test(t)) return 0.3;
+            return 0;
+        }
+        function rankPlaceCandidates(list, query, fromLat, fromLng) {
+            return list.map((d) => {
+                const distKm = haversineMeters(fromLat, fromLng, parseFloat(d.lat), parseFloat(d.lon)) / 1000;
+                const score = (d.importance || 0) + placeTypeBonus(query, d) - 0.25 * Math.log10(distKm + 1);
+                return { ...d, _distKm: distKm, _score: score };
+            }).sort((a, b) => b._score - a._score);
+        }
+        function formatPlaceDistance(distKm) {
+            if (distKm < 1) return `約${Math.max(10, Math.round(distKm * 1000 / 10) * 10)}m先`;
+            if (distKm < 100) return `約${distKm.toFixed(1)}km先`;
+            return `約${Math.round(distKm).toLocaleString()}km先`;
+        }
+        function placeRegionLabel(d) {
+            const a = d.address || {};
+            const parts = [a.state || a.province || a.region, a.country].filter(Boolean);
+            if (parts.length) return parts.join("・");
+            const tail = (d.display_name || "").split(",").map((s) => s.trim()).filter(Boolean);
+            return tail.slice(-2).join("・");
         }
         function shortPlaceName(displayName) {
             return (displayName || "").split(",")[0].trim();
         }
         // ルート目的地の候補一覧を作る（Ver.8.11）。
         function buildRouteDestCandidates(list) {
-            return list.map((d, i) => `<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5"><span>📍 ${escHtml(shortPlaceName(d.display_name))}<br><span class="text-slate-500">${escHtml(d.display_name)}</span></span><button type="button" onclick="chooseRouteDestCandidate(${i})" class="px-2 py-1 bg-indigo-600 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap">ここへ行く</button></div>`).join("");
+            return list.map((d, i) => `<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5"><span>📍 ${escHtml(shortPlaceName(d.display_name))} <span class="text-slate-500">（${escHtml(placeRegionLabel(d))}・${formatPlaceDistance(d._distKm)}）</span><br><span class="text-slate-500">${escHtml(d.display_name)}</span></span><button type="button" onclick="chooseRouteDestCandidate(${i})" class="px-2 py-1 bg-indigo-600 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap">ここへ行く</button></div>`).join("");
         }
         function chooseRouteDestCandidate(i) {
             const d = (window._routeDestCandidates || [])[i];
             if (!d) return;
             const box = document.getElementById("route-dest-candidates");
             if (box) { box.innerHTML = ""; box.classList.add("hidden"); }
-            drawTwoRoutesComparison(shortPlaceName(d.display_name), parseFloat(d.lat), parseFloat(d.lon));
+            drawTwoRoutesComparison(shortPlaceName(d.display_name), parseFloat(d.lat), parseFloat(d.lon), false, d);
         }
         async function searchAndCompareRoutes() {
             const query = (document.getElementById("route-destination-input").value || "").trim();
@@ -3735,35 +3786,38 @@
             }
             const box = document.getElementById("route-dest-candidates");
             if (box) { box.innerHTML = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">「${escHtml(query)}」を探しています…</p>`; box.classList.remove("hidden"); }
-            try {
-                const jobs = [searchNominatim(query, 5)];
-                if (query.length > 1 && query.endsWith("駅")) jobs.push(searchNominatim(query.slice(0, -1), 3));
-                const settled = await Promise.allSettled(jobs);
-                const seen = new Set();
-                const merged = [];
-                for (const s of settled) {
-                    if (s.status !== "fulfilled") continue;
-                    for (const d of s.value) {
-                        const key = `${parseFloat(d.lat).toFixed(4)},${parseFloat(d.lon).toFixed(4)}`;
-                        if (seen.has(key)) continue;
-                        seen.add(key);
-                        merged.push(d);
-                    }
+            const variants = placeQueryVariants(query);
+            const settled = await Promise.allSettled(variants.map((v, i) => searchNominatim(v, i === 0 ? 10 : 5)));
+            let anyFailed = false;
+            const seen = new Set();
+            const merged = [];
+            for (const s of settled) {
+                if (s.status !== "fulfilled" || s.value === null) { anyFailed = true; continue; }
+                for (const d of s.value) {
+                    const key = `${shortPlaceName(d.display_name)}@${parseFloat(d.lat).toFixed(2)},${parseFloat(d.lon).toFixed(2)}`;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    merged.push(d);
                 }
-                const list = merged.slice(0, 6);
-                if (list.length === 1) {
-                    if (box) { box.innerHTML = ""; box.classList.add("hidden"); }
-                    drawTwoRoutesComparison(shortPlaceName(list[0].display_name), parseFloat(list[0].lat), parseFloat(list[0].lon));
-                    return;
-                }
-                if (list.length > 1) {
-                    window._routeDestCandidates = list;
-                    if (box) box.innerHTML = `<div class="bg-white p-3.5 rounded-2xl border border-indigo-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-indigo-900">📍 「${escHtml(query)}」の候補（タップして選んでください）</h3>` + buildRouteDestCandidates(list) + `<button type="button" onclick="document.getElementById('route-dest-candidates').classList.add('hidden')" class="px-2 py-1 bg-slate-100 border border-slate-300 text-slate-700 rounded-lg text-[11px] font-bold cursor-pointer">閉じる</button></div>`;
-                    return;
-                }
-            } catch {}
-            if (box) { box.innerHTML = ""; box.classList.add("hidden"); }
-            drawTwoRoutesComparison(query, currentUserLocation.lat - 0.008, currentUserLocation.lng + 0.004);
+            }
+            const ranked = rankPlaceCandidates(merged, query, currentUserLocation.lat, currentUserLocation.lng).slice(0, 6);
+            const closeBtn = `<button type="button" onclick="document.getElementById('route-dest-candidates').classList.add('hidden')" class="px-2 py-1 bg-slate-100 border border-slate-300 text-slate-700 rounded-lg text-[11px] font-bold cursor-pointer">閉じる</button>`;
+            if (!ranked.length) {
+                if (box) box.innerHTML = anyFailed
+                    ? `<div class="bg-white p-3.5 rounded-2xl border border-rose-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-rose-900">検索に失敗しました</h3><p class="text-slate-600">通信状況を確認して、もう一度お試しください。</p>${closeBtn}</div>`
+                    : `<div class="bg-white p-3.5 rounded-2xl border border-amber-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-amber-900">「${escHtml(query)}」は見つかりませんでした</h3><p class="text-slate-600">名前の表記を変えるか、市・県・国名を付け足して検索してみてください。お店や施設は、種類（コンビニなど）ではなく名前で検索すると見つかります。近くの駅・コンビニ・避難所は下のボタンからも探せます。</p>${closeBtn}</div>`;
+                return;
+            }
+            const top = ranked[0];
+            if (ranked.length === 1 && (top._distKm <= 100 || (top.importance || 0) >= 0.6)) {
+                if (box) { box.innerHTML = ""; box.classList.add("hidden"); }
+                drawTwoRoutesComparison(shortPlaceName(top.display_name), parseFloat(top.lat), parseFloat(top.lon), false, top);
+                return;
+            }
+            window._routeDestCandidates = ranked;
+            const farHint = top._distKm > 500 && (top.importance || 0) < 0.3
+                ? `<p class="text-slate-600">近くでは見つかりませんでした。遠くの候補だけが出ています。お店や施設は名前で検索するか、「近くの駅・コンビニ・避難所」を使ってください。</p>` : "";
+            if (box) box.innerHTML = `<div class="bg-white p-3.5 rounded-2xl border border-indigo-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-indigo-900">📍 「${escHtml(query)}」の候補（タップして選んでください）</h3>${farHint}` + buildRouteDestCandidates(ranked) + closeBtn + `</div>`;
         }
 
         // ルート比較の3行まとめ（Ver.8.10）：おすすめ・理由・時間と距離と危険の種類。
@@ -3782,7 +3836,7 @@
             return [line1, `理由：${reason}`, `緑：${formatWalkTime(safeMin)}・${safeKm}km、赤：${formatWalkTime(dangerMin)}・${dangerKm}km（${dangerNote}）`];
         }
 
-        async function drawTwoRoutesComparison(destName, destLat, destLng, isRefresh = false) {
+        async function drawTwoRoutesComparison(destName, destLat, destLng, isRefresh = false, placeInfo = null) {
             if (!routeLayerGroup || typeof L === "undefined") return;
             routeLayerGroup.clearLayers();
             const startLat = currentUserLocation.lat;
@@ -3791,6 +3845,29 @@
             resultBox.classList.remove("hidden");
             document.getElementById("route-result-title").innerText = `🏁 「${destName}」への2経路診断結果`;
             const calloutEl = document.getElementById("route-recommendation-callout");
+            // Ver.8.18: 遠くの地点（世界中どこでも）は、徒歩ルートの代わりに
+            // 場所そのものを地図に確実に表示する。
+            const straightKm = haversineMeters(startLat, startLng, destLat, destLng) / 1000;
+            if (straightKm > 40) {
+                activeRoute = null;
+                const farIcon = L.divIcon({ className: "custom-div-icon", html: `<div class="spot-pin-badge bg-blue-800 text-white">🏁</div>`, iconSize: [34, 34], iconAnchor: [17, 34] });
+                L.marker([destLat, destLng], { icon: farIcon }).addTo(routeLayerGroup).bindPopup(`<b>${escHtml(destName)}</b>`);
+                if (map) {
+                    const bb = placeInfo && placeInfo.boundingbox;
+                    if (bb && bb.length === 4) map.fitBounds([[parseFloat(bb[0]), parseFloat(bb[2])], [parseFloat(bb[1]), parseFloat(bb[3])]], { padding: [40, 40] });
+                    else map.setView([destLat, destLng], 12);
+                }
+                document.getElementById("route-result-title").innerText = `📍 「${destName}」の場所`;
+                const liveEl = document.getElementById("route-live-status");
+                if (liveEl) liveEl.innerText = `現在地から直線で${formatPlaceDistance(straightKm)}の場所です。地図に表示しています。`;
+                calloutEl.innerHTML = `<div>遠いため、徒歩の安全ルート比較は表示できません。</div><div>場所は地図の🏁ピンで確認できます。近くの目的地なら2経路比較ができます。</div>`;
+                document.getElementById("safe-route-stats").innerText = "—";
+                document.getElementById("safe-route-hazards").innerText = "—";
+                document.getElementById("danger-route-stats").innerText = "—";
+                document.getElementById("danger-route-hazards").innerText = "—";
+                if (!isRefresh) showToast(`📍 「${destName}」の場所を地図に表示しました（${formatPlaceDistance(straightKm)}）`);
+                return;
+            }
 
             // OSRM（OpenStreetMapの道路ネットワーク）で歩行者ルートを取得。
             // 取得できない場合のみ従来の直線補間の模式線に切り替え、その旨を明示する。
@@ -4420,12 +4497,14 @@
             if (!q) { alert("場所名を入力してください。"); return; }
             if (box) box.innerHTML = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">「${escHtml(q)}」を世界中から探しています…</p>`;
             try {
-                const res = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=" + encodeURIComponent(getSearchLang()) + "&q=" + encodeURIComponent(q), { headers: { "Accept": "application/json" } });
-                if (!res.ok) throw new Error("nominatim " + res.status);
-                const data = await res.json();
+                const raw = await searchNominatim(q, 10);
+                if (raw === null) throw new Error("nominatim failed");
+                const fromLat = (typeof currentUserLocation !== "undefined" && currentUserLocation) ? currentUserLocation.lat : DEFAULT_BASE_LAT;
+                const fromLng = (typeof currentUserLocation !== "undefined" && currentUserLocation) ? currentUserLocation.lng : DEFAULT_BASE_LNG;
+                const data = rankPlaceCandidates(raw, q, fromLat, fromLng).slice(0, 6);
                 if (!data.length) { if (box) box.innerHTML = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">「${escHtml(q)}」は見つかりませんでした。別の名前でお試しください。</p>`; return; }
-                window._nameSearchResults = data.map((d) => ({ name: d.display_name.split(",")[0], full: d.display_name, lat: parseFloat(d.lat), lng: parseFloat(d.lon), cat: /station|駅/.test(d.display_name) ? "駅" : /school|高校|中学校|小学校|大学/.test(d.display_name) ? "学校" : "公共" }));
-                if (box) box.innerHTML = `<div class="bg-white p-3.5 rounded-2xl border border-blue-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-blue-900">🌍 「${escHtml(q)}」の検索結果（世界中）</h3>` + window._nameSearchResults.map((f, i) => `<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5"><span>🏬 ${escHtml(f.name)}<br><span class="text-slate-500">${escHtml(f.full)}</span></span><button type="button" onclick="addNameSearchFacility(${i})" class="px-2 py-1 bg-blue-700 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap">登録する</button></div>`).join("") + `</div>`;
+                window._nameSearchResults = data.map((d) => ({ name: d.display_name.split(",")[0], full: d.display_name, lat: parseFloat(d.lat), lng: parseFloat(d.lon), distKm: d._distKm, region: placeRegionLabel(d), cat: /station|駅/.test(d.display_name) ? "駅" : /school|高校|中学校|小学校|大学/.test(d.display_name) ? "学校" : "公共" }));
+                if (box) box.innerHTML = `<div class="bg-white p-3.5 rounded-2xl border border-blue-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-blue-900">🌍 「${escHtml(q)}」の検索結果（世界中）</h3>` + window._nameSearchResults.map((f, i) => `<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5"><span>🏬 ${escHtml(f.name)} <span class="text-slate-500">（${escHtml(f.region)}・${formatPlaceDistance(f.distKm)}）</span><br><span class="text-slate-500">${escHtml(f.full)}</span></span><button type="button" onclick="addNameSearchFacility(${i})" class="px-2 py-1 bg-blue-700 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap">登録する</button></div>`).join("") + `</div>`;
             } catch (e) {
                 if (box) box.innerHTML = `<p class="text-xs text-rose-700 bg-white p-3 rounded-2xl border border-rose-200">検索に失敗しました。通信状況を確認して、もう一度お試しください。</p>`;
             }
@@ -4497,28 +4576,70 @@
             const dLat = km / 111, dLng = km / (111 * Math.cos(lat * Math.PI / 180));
             return [lng - dLng, lat - dLat, lng + dLng, lat + dLat].map((v) => v.toFixed(5)).join(",");
         }
-        async function fetchTrafficGeoJSON(tc, lat, lng, km) {
+        // Ver.8.18: 時間コードの範囲で1回だけ取得し、公開済みの最新スロットを
+        // クライアント側で選ぶ（以前は現在・5分前・1時間前の3回取得で、
+        // 中継経由だと表示まで非常に時間がかかった）。直接取得はCORSで
+        // 弾かれるため、失敗したら公開CORS中継（allorigins）経由で取得する。
+        async function fetchTrafficRange(lat, lng, km, fromMin, toMin) {
             const parts = trafficBbox(lat, lng, km).split(",");
-            const cql = `時間コード=${tc} AND BBOX(ジオメトリ,${parts[0]},${parts[1]},${parts[2]},${parts[3]},'EPSG:4326')`;
+            const cql = `時間コード>=${trafficTimeCode(fromMin)} AND 時間コード<=${trafficTimeCode(toMin)} AND BBOX(ジオメトリ,${parts[0]},${parts[1]},${parts[2]},${parts[3]},'EPSG:4326')`;
             const params = new URLSearchParams({ service: "WFS", version: "2.0.0", request: "GetFeature", typeNames: "t_travospublic_measure_5m", srsName: "EPSG:4326", outputFormat: "application/json", exceptions: "application/json", cql_filter: cql });
             const url = "https://api.jartic-open-traffic.org/geoserver?" + params.toString();
             try {
-                const res = await fetch(url);
+                const res = await withTimeout(fetch(url), 6000);
                 if (!res.ok) throw new Error("jartic " + res.status);
                 return await res.json();
             } catch (e) {
                 const proxy = "https://api.allorigins.win/raw?url=" + encodeURIComponent(url);
-                const res = await fetch(proxy);
+                const res = await withTimeout(fetch(proxy), 30000);
                 if (!res.ok) throw new Error("proxy " + res.status);
                 return await res.json();
             }
+        }
+        function trafficSlotMinus(tc, minutes) {
+            const s = String(tc);
+            const d = new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12)) - minutes * 60000);
+            const p = (v) => String(v).padStart(2, "0");
+            return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;
+        }
+        function trafficSlotMinutesAgo(tc) {
+            const s = String(tc);
+            const slotMs = Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12));
+            const nowJstMs = Date.now() + 9 * 3600000;
+            return Math.max(0, Math.round((nowJstMs - slotMs) / 60000));
+        }
+        // 範囲取得したfeaturesから最新スロットを選び、地点ごとの値にまとめる。
+        // 欠測・異常フラグのある地点は bad=true（参考値として表示）。
+        function parseTrafficRange(features, lat, lng) {
+            const list = features || [];
+            if (!list.length) return { slot: null, points: [] };
+            const slot = list.reduce((m, f) => {
+                const t = String(f.properties["時間コード"]);
+                return t > m ? t : m;
+            }, "");
+            const prevSlot = trafficSlotMinus(slot, 5), hourSlot = trafficSlotMinus(slot, 60);
+            const bySlotCode = {};
+            list.forEach((f) => { bySlotCode[String(f.properties["時間コード"]) + ":" + f.properties["常時観測点コード"]] = trafficTotal(f.properties); });
+            const n = (v) => (typeof v === "number" ? v : parseInt(v) || 0);
+            const points = list.filter((f) => String(f.properties["時間コード"]) === slot).map((f) => {
+                const p = f.properties;
+                const coords = (f.geometry && f.geometry.coordinates && f.geometry.coordinates[0]) || [lng, lat];
+                const code = p["常時観測点コード"];
+                const up = n(p["上り・小型交通量"]) + n(p["上り・大型交通量"]) + n(p["上り・車種判別不能交通量"]);
+                const down = n(p["下り・小型交通量"]) + n(p["下り・大型交通量"]) + n(p["下り・車種判別不能交通量"]);
+                const bad = ["上り・欠測", "下り・欠測", "上り・ループ異常", "下り・ループ異常", "上り・超音波異常", "下り・超音波異常", "上り・停電", "下り・停電"].some((k) => String(p[k]) === "1");
+                return { code, lat: coords[1], lng: coords[0], total: up + down, up, down, busier: Math.max(up, down), bad, prev: bySlotCode[prevSlot + ":" + code], hour: bySlotCode[hourSlot + ":" + code], timeCode: slot, dist: haversineMeters(lat, lng, coords[1], coords[0]) };
+            });
+            return { slot, points };
         }
         function trafficTotal(p) {
             const n = (v) => (typeof v === "number" ? v : parseInt(v) || 0);
             return n(p["上り・小型交通量"]) + n(p["上り・大型交通量"]) + n(p["上り・車種判別不能交通量"]) + n(p["下り・小型交通量"]) + n(p["下り・大型交通量"]) + n(p["下り・車種判別不能交通量"]);
         }
-        function trafficColor(total) { return total > 100 ? "#dc2626" : total >= 50 ? "#f59e0b" : "#10b981"; }
-        function trafficLevel(total) { return total > 100 ? "多い" : total >= 50 ? "やや多い" : "すいている"; }
+        // 混み具合は多い方の方向の台数（5分間）で4段階に分ける（Ver.8.18）。
+        // 車線数が分からないため、あくまで目安。
+        function trafficColor(busier) { return busier >= 90 ? "#dc2626" : busier >= 50 ? "#f97316" : busier >= 25 ? "#f59e0b" : "#10b981"; }
+        function trafficLevel(busier) { return busier >= 90 ? "非常に多い" : busier >= 50 ? "多い" : busier >= 25 ? "やや多い" : "すいている"; }
         function setTrafficRadius(km) {
             trafficRadiusKm = km;
             document.getElementById("traffic-radius-5").className = km === 5 ? "px-2.5 py-1 bg-blue-700 text-white rounded-lg text-[11px] font-extrabold cursor-pointer" : "px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg text-[11px] font-extrabold cursor-pointer";
@@ -4548,56 +4669,71 @@
                 if (up) up.innerText = "";
             }
         }
+        const TRAFFIC_CACHE_KEY = "mamori-map-dx:traffic-cache:v1";
+        function saveTrafficCache(lat, lng) {
+            try { localStorage.setItem(TRAFFIC_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), radiusKm: trafficRadiusKm, lat, lng, points: trafficData })); } catch {}
+        }
+        function loadTrafficCache(lat, lng) {
+            try {
+                const c = JSON.parse(localStorage.getItem(TRAFFIC_CACHE_KEY) || "null");
+                if (!c || !Array.isArray(c.points) || !c.points.length) return null;
+                if (Date.now() - c.savedAt > 60 * 60000) return null;
+                if (haversineMeters(lat, lng, c.lat, c.lng) > trafficRadiusKm * 500) return null;
+                const pts = c.points.filter((t) => t.dist <= trafficRadiusKm * 1000);
+                return pts.length ? { points: pts } : null;
+            } catch { return null; }
+        }
+        function trafficUpdatedLabel(slot, suffix) {
+            const s = String(slot);
+            return `更新：${s.slice(8, 10)}:${s.slice(10, 12)} の観測（約${trafficSlotMinutesAgo(slot)}分前）${suffix || ""}`;
+        }
         async function fetchTraffic(manual) {
             if (!trafficOn && !manual) return;
             const listEl = document.getElementById("traffic-list");
+            const upEl = document.getElementById("traffic-updated-at");
             const lat = (typeof currentUserLocation !== "undefined" && currentUserLocation) ? currentUserLocation.lat : DEFAULT_BASE_LAT;
             const lng = (typeof currentUserLocation !== "undefined" && currentUserLocation) ? currentUserLocation.lng : DEFAULT_BASE_LNG;
-            if (listEl) listEl.innerHTML = `<p class="text-slate-500">交通量を取得しています…</p>`;
+            // 前回のデータを先に表示してから最新を取得する（中継経由は時間がかかるため）
+            let shownCache = null;
+            const cache = loadTrafficCache(lat, lng);
+            if (cache) {
+                trafficData = cache.points;
+                renderTrafficPins(lat, lng);
+                renderTrafficList();
+                if (upEl) upEl.innerText = trafficUpdatedLabel(cache.points[0].timeCode, "・前回のデータ（更新中…）");
+                shownCache = cache;
+            } else if (listEl) {
+                listEl.innerHTML = `<p class="text-slate-500">交通量を取得しています…（中継経由のため少し時間がかかります）</p>`;
+            }
             try {
-                const tc = trafficTimeCode(35), tcPrev = trafficTimeCode(40), tcHour = trafficTimeCode(95);
-                const [cur, prev, hour] = await Promise.all([
-                    fetchTrafficGeoJSON(tc, lat, lng, trafficRadiusKm),
-                    fetchTrafficGeoJSON(tcPrev, lat, lng, trafficRadiusKm).catch(() => null),
-                    fetchTrafficGeoJSON(tcHour, lat, lng, trafficRadiusKm).catch(() => null)
-                ]);
-                const byCode = {};
-                (prev && prev.features || []).forEach((f) => { byCode[f.properties["常時観測点コード"]] = trafficTotal(f.properties); });
-                const byCodeHour = {};
-                (hour && hour.features || []).forEach((f) => { byCodeHour[f.properties["常時観測点コード"]] = trafficTotal(f.properties); });
-                trafficData = (cur.features || []).map((f) => {
-                    const p = f.properties;
-                    const coords = (f.geometry && f.geometry.coordinates && f.geometry.coordinates[0]) || [lng, lat];
-                    const code = p["常時観測点コード"];
-                    const dist = haversineMeters(lat, lng, coords[1], coords[0]);
-                    return { code, lat: coords[1], lng: coords[0], total: trafficTotal(p), up: (p["上り・小型交通量"] || 0) + (p["上り・大型交通量"] || 0), down: (p["下り・小型交通量"] || 0) + (p["下り・大型交通量"] || 0), prev: byCode[code], hour: byCodeHour[code], timeCode: p["時間コード"], dist };
-                });
-                // BBOXは四角形のため角の地点が半径を超えることがある。実際の距離で半径以内だけに絞る。
-                trafficData = trafficData.filter((t) => t.dist <= trafficRadiusKm * 1000);
+                const data = await fetchTrafficRange(lat, lng, trafficRadiusKm, 85, 15);
+                const parsed = parseTrafficRange(data.features, lat, lng);
+                trafficData = parsed.points.filter((t) => t.dist <= trafficRadiusKm * 1000);
                 if (!trafficData.length) {
-                    const wide = await fetchTrafficGeoJSON(tc, lat, lng, 30).catch(() => null);
-                    const feats = (wide && wide.features || []).map((f) => {
-                        const coords = (f.geometry && f.geometry.coordinates && f.geometry.coordinates[0]) || [lng, lat];
-                        return { lat: coords[1], lng: coords[0], total: trafficTotal(f.properties), dist: haversineMeters(lat, lng, coords[1], coords[0]) };
-                    }).sort((a, b) => a.dist - b.dist);
-                    const nearest = feats[0];
+                    const wide = await fetchTrafficRange(lat, lng, 30, 40, 15).catch(() => null);
+                    const wideParsed = wide ? parseTrafficRange(wide.features, lat, lng) : { slot: null, points: [] };
+                    const nearest = wideParsed.points.sort((a, b) => a.dist - b.dist)[0];
                     if (listEl) listEl.innerHTML = nearest
-                        ? `<p class="bg-white p-3 rounded-2xl border border-slate-200 text-slate-700 leading-relaxed">現在地から半径${trafficRadiusKm}km以内に交通量の観測地点はありません。最寄りの観測地点は約${(nearest.dist / 1000).toFixed(1)}km先で、5分間の交通量は${nearest.total}台（${trafficLevel(nearest.total)}）です。</p>`
+                        ? `<p class="bg-white p-3 rounded-2xl border border-slate-200 text-slate-700 leading-relaxed">現在地から半径${trafficRadiusKm}km以内に交通量の観測地点はありません。最寄りの観測地点は約${(nearest.dist / 1000).toFixed(1)}km先で、5分間の交通量は${nearest.total}台（${trafficLevel(nearest.busier)}）です。</p>`
                         : `<p class="bg-white p-3 rounded-2xl border border-slate-200 text-slate-700 leading-relaxed">現在地の近くに交通量の観測地点はありません。観測地点は国道などの一部のみです。</p>`;
                     if (trafficLayerGroup) trafficLayerGroup.clearLayers();
-                    if (nearest && trafficLayerGroup && typeof L !== "undefined") {
+                    if (trafficLayerGroup && typeof L !== "undefined") {
                         L.circle([lat, lng], { radius: trafficRadiusKm * 1000, color: "#2563eb", weight: 2, fillOpacity: 0.05 }).addTo(trafficLayerGroup);
                     }
-                    const up = document.getElementById("traffic-updated-at");
-                    if (up) up.innerText = `更新：${String(tc).slice(8, 10)}:${String(tc).slice(10, 12)} の観測（約30分遅れ）`;
+                    if (upEl && wideParsed.slot) upEl.innerText = trafficUpdatedLabel(wideParsed.slot);
+                    trafficData = [];
                     return;
                 }
                 renderTrafficPins(lat, lng);
                 renderTrafficList();
-                const up = document.getElementById("traffic-updated-at");
-                if (up) up.innerText = `更新：${String(tc).slice(8, 10)}:${String(tc).slice(10, 12)} の観測（約30分遅れ）・${trafficData.length}地点`;
+                saveTrafficCache(lat, lng);
+                if (upEl) upEl.innerText = trafficUpdatedLabel(parsed.slot, `・${trafficData.length}地点`);
             } catch (e) {
-                if (listEl) listEl.innerHTML = `<p class="text-rose-700 bg-white p-3 rounded-2xl border border-rose-200">交通量の取得に失敗しました。通信状況を確認して、もう一度「🔄 更新」を押してください。</p>`;
+                if (shownCache) {
+                    if (upEl) upEl.innerText = trafficUpdatedLabel(shownCache.points[0].timeCode, "・前回のデータ（最新取得に失敗）");
+                } else if (listEl) {
+                    listEl.innerHTML = `<p class="text-rose-700 bg-white p-3 rounded-2xl border border-rose-200">交通量の取得に失敗しました。通信状況を確認して、もう一度「🔄 更新」を押してください。</p>`;
+                }
             }
         }
         function renderTrafficPins(lat, lng) {
@@ -4606,10 +4742,10 @@
             trafficLayerGroup.clearLayers();
             L.circle([lat, lng], { radius: trafficRadiusKm * 1000, color: "#2563eb", weight: 2, fillOpacity: 0.05 }).addTo(trafficLayerGroup);
             trafficData.forEach((t) => {
-                const color = trafficColor(t.total);
+                const color = t.bad ? "#64748b" : trafficColor(t.busier);
                 const icon = L.divIcon({ className: "custom-div-icon", html: `<div style="background:${color};color:#fff;border:2px solid #fff;border-radius:9999px;min-width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.3);padding:0 4px;">${t.total}</div>`, iconSize: [34, 30], iconAnchor: [17, 15] });
                 const delta = (a, b) => (a == null || b == null ? "—" : (a - b > 0 ? "+" + (a - b) : String(a - b)) + "台");
-                L.marker([t.lat, t.lng], { icon }).addTo(trafficLayerGroup).bindPopup(`<div style="min-width:200px;"><b>🚗 交通量観測点</b><br>5分間の車の台数：<b>${t.total}台</b>（${trafficLevel(t.total)}）<br>上り ${t.up}台・下り ${t.down}台<br>5分前との差：${delta(t.total, t.prev)}　1時間前との差：${delta(t.total, t.hour)}<br><span style="color:#64748b;font-size:11px;">速度ではなく台数です。渋滞の目安としてご覧ください。観測時刻：${String(t.timeCode).slice(8, 10)}:${String(t.timeCode).slice(10, 12)}</span></div>`);
+                L.marker([t.lat, t.lng], { icon }).addTo(trafficLayerGroup).bindPopup(`<div style="min-width:210px;"><b>🚗 交通量観測点</b><br>5分間の車の台数：<b>${t.total}台</b>（${trafficLevel(t.busier)}・1時間あたり約${t.total * 12}台）<br>上り ${t.up}台・下り ${t.down}台<br>5分前との差：${delta(t.total, t.prev)}　1時間前との差：${delta(t.total, t.hour)}${t.bad ? "<br><span style=\"color:#b91c1c;font-weight:700;\">⚠️ 計測異常のフラグがあるため参考値です</span>" : ""}<br><span style="color:#64748b;font-size:11px;">速度ではなく台数です。渋滞の目安としてご覧ください。観測時刻：${String(t.timeCode).slice(8, 10)}:${String(t.timeCode).slice(10, 12)}（約${trafficSlotMinutesAgo(t.timeCode)}分前）</span></div>`);
             });
         }
         function renderTrafficList() {
@@ -4618,9 +4754,9 @@
             if (!trafficData.length) return;
             const sorted = [...trafficData].sort((a, b) => trafficSort === "volume" ? b.total - a.total : a.dist - b.dist);
             el.innerHTML = sorted.map((t) => {
-                const color = trafficColor(t.total);
+                const color = t.bad ? "#64748b" : trafficColor(t.busier);
                 return `<div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-0.5 cursor-pointer hover:border-blue-400" onclick="focusTrafficPoint(${t.code})">
-                    <div class="flex items-center justify-between gap-2"><span class="font-extrabold text-slate-900">🚗 観測点 ${t.code}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full text-white whitespace-nowrap" style="background:${color}">${t.total}台/5分（${trafficLevel(t.total)}）</span></div>
+                    <div class="flex items-center justify-between gap-2"><span class="font-extrabold text-slate-900">🚗 観測点 ${t.code}${t.bad ? "（計測異常・参考値）" : ""}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full text-white whitespace-nowrap" style="background:${color}">${t.total}台/5分（${trafficLevel(t.busier)}）</span></div>
                     <div class="text-slate-600">現在地から約${(t.dist / 1000).toFixed(1)}km・上り${t.up}台・下り${t.down}台</div>
                 </div>`;
             }).join("");
