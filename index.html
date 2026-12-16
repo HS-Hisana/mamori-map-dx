@@ -245,6 +245,7 @@
                     <span>アプリをインストール</span>
                 </button>
 
+                <span id="demo-mode-badge" class="hidden bg-pink-600 text-white px-2.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap">🎭 デモ中</span>
                 <button type="button" onclick="toggleDisplaySettingsPopover()" id="btn-display-settings" class="bg-blue-800/90 hover:bg-blue-700 border border-blue-400/40 text-white px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                     <i class="fa-solid fa-sliders"></i>
                     <span id="display-settings-btn-label">表示設定</span>
@@ -274,6 +275,11 @@
                 <span class="font-bold text-slate-700">🌊 洪水ハザードマップ</span>
                 <button type="button" onclick="toggleHazardMap()" id="btn-hazard-map" class="px-3 py-1 rounded-xl bg-slate-200 text-slate-700 font-extrabold cursor-pointer whitespace-nowrap">OFF</button>
             </div>
+            <div class="flex items-center justify-between pt-1">
+                <span class="font-bold text-slate-700">🎭 デモモード</span>
+                <button type="button" onclick="toggleDemoMode()" id="btn-demo-mode" class="px-3 py-1 rounded-xl bg-slate-200 text-slate-700 font-extrabold cursor-pointer whitespace-nowrap">OFF</button>
+            </div>
+            <p class="text-[10px] text-slate-500 leading-relaxed">発表デモ用です。ONのあいだ、「ありがとう」・改善報告・通報を押しても件数やポイントにカウントされません。ログインしていないときも同じ扱いになります。</p>
             <button type="button" onclick="toggleDisplaySettingsPopover(); openWorryPicker();" class="w-full py-2 bg-amber-500 hover:bg-amber-600 text-white font-extrabold rounded-xl cursor-pointer whitespace-nowrap">⚠️ 気になる危険を選び直す（3つまで）</button>
             <button type="button" onclick="toggleDisplaySettingsPopover(); openLanguageGate();" class="w-full py-2 bg-blue-700 hover:bg-blue-800 text-white font-extrabold rounded-xl cursor-pointer whitespace-nowrap">🌐 起動時の言語選択画面を開く</button>
         </div>
@@ -1264,7 +1270,14 @@
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
 <div data-ver-type="major" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.21（最新）｜自分の地図だけのマイピン</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.22（最新）｜ゲストとデモでは「ありがとう」等がカウントされないように</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">ログインしていないときは、「ありがとう」・改善報告・通報のボタンを押せても、件数やポイントにはカウントされなくなりました。押した見た目だけがこの端末に残ります。あわせて、表示設定に発表デモ用の「🎭 デモモード」を追加しました。ONのあいだはログイン中でも同じ扱いになり、ヘッダーに「🎭 デモ中」と表示されます。</p>
+                </div>
+<div data-ver-type="major" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.21｜自分の地図だけのマイピン</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">「📌 マイピン」をONにして地図をタップすると、自分の地図だけに表示されるピンが立てられます。ピンはこの端末の中だけに保存され、他の人には表示されません。ピンを押すと、天気予報・名称変更・ルート検索・削除を選べます。天気ボタンとマイピンの切り替えボタンは、地図の最大化中でも表示されます。</p>
@@ -1989,6 +2002,67 @@
 
         function getCurrentVoterId() {
             return activeAccount ? activeAccount.accountId : guestSessionId;
+        }
+
+        // Ver.8.22: 非ログイン（ゲスト）とデモモードでは、ありがとう・改善報告・
+        // 通報を押せても件数・ポイントにカウントしない。押済みの見た目だけを
+        // この端末内に保存し、Firestoreへは書き込まない。
+        const DEMO_MODE_KEY = "mamori-map-dx:demo-mode:v1";
+        const LOCAL_REACTIONS_KEY = "mamori-map-dx:local-reactions:v1";
+        let demoMode = false;
+        try { demoMode = localStorage.getItem(DEMO_MODE_KEY) === "1"; } catch {}
+
+        function isUncountedActor() {
+            return !activeAccount || demoMode;
+        }
+
+        function uncountedNote() {
+            return demoMode ? "デモモードのためカウントされません" : "ログインするとカウントされます";
+        }
+
+        function loadLocalReactions() {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(LOCAL_REACTIONS_KEY) || "{}");
+                return {
+                    thanks: Array.isArray(parsed.thanks) ? parsed.thanks : [],
+                    confirm: Array.isArray(parsed.confirm) ? parsed.confirm : [],
+                    report: Array.isArray(parsed.report) ? parsed.report : []
+                };
+            } catch {
+                return { thanks: [], confirm: [], report: [] };
+            }
+        }
+
+        function hasLocalReaction(kind, spotId) {
+            return isUncountedActor() && loadLocalReactions()[kind].includes(spotId);
+        }
+
+        function markLocalReaction(kind, spotId) {
+            const reactions = loadLocalReactions();
+            if (!reactions[kind].includes(spotId)) reactions[kind].push(spotId);
+            try { localStorage.setItem(LOCAL_REACTIONS_KEY, JSON.stringify(reactions)); } catch {}
+        }
+
+        function updateDemoModeUI() {
+            const btn = document.getElementById("btn-demo-mode");
+            if (btn) {
+                btn.innerText = demoMode ? "ON" : "OFF";
+                btn.className = demoMode
+                    ? "px-3 py-1 rounded-xl bg-pink-600 text-white font-extrabold cursor-pointer whitespace-nowrap"
+                    : "px-3 py-1 rounded-xl bg-slate-200 text-slate-700 font-extrabold cursor-pointer whitespace-nowrap";
+            }
+            const badge = document.getElementById("demo-mode-badge");
+            if (badge) badge.classList.toggle("hidden", !demoMode);
+        }
+
+        function toggleDemoMode() {
+            demoMode = !demoMode;
+            try { localStorage.setItem(DEMO_MODE_KEY, demoMode ? "1" : "0"); } catch {}
+            updateDemoModeUI();
+            renderDangerSpots();
+            showToast(demoMode
+                ? "🎭 デモモードをONにしました。「ありがとう」・改善報告・通報はカウントされません。"
+                : "🎭 デモモードをOFFにしました。通常どおりカウントされます。");
         }
 
         function isOwnSpot(spot) {
@@ -3664,9 +3738,9 @@
                 const confirmedList = Array.isArray(spot.confirmedBy) ? spot.confirmedBy : [];
                 const reportedList = Array.isArray(spot.reportedBy) ? spot.reportedBy : [];
                 const isMine = isOwnSpot(spot);
-                const hasThanked = thankedList.includes(voterId);
-                const hasConfirmed = confirmedList.includes(voterId);
-                const hasReported = reportedList.includes(voterId);
+                const hasThanked = thankedList.includes(voterId) || hasLocalReaction("thanks", spot.id);
+                const hasConfirmed = confirmedList.includes(voterId) || hasLocalReaction("confirm", spot.id);
+                const hasReported = reportedList.includes(voterId) || hasLocalReaction("report", spot.id);
 
                 const thanksBtnHtml = isMine
                     ? `<button type="button" onclick="addThanksToSpot('${spot.id}')" class="px-2.5 py-1 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-[11px] font-bold cursor-not-allowed whitespace-nowrap">
@@ -3818,8 +3892,15 @@
 
             const voterId = getCurrentVoterId();
             const thankedList = Array.isArray(spot.thankedBy) ? [...spot.thankedBy] : [];
-            if (thankedList.includes(voterId)) {
+            if (thankedList.includes(voterId) || hasLocalReaction("thanks", spotId)) {
                 showToast("ℹ️ この危険メモには既に「ありがとう」を送信済みです（1アカウント1回まで）");
+                return;
+            }
+
+            if (isUncountedActor()) {
+                markLocalReaction("thanks", spotId);
+                renderDangerSpots();
+                showToast(`👍「ありがとう」を送りました！（${uncountedNote()}）`);
                 return;
             }
 
@@ -3850,8 +3931,15 @@
 
             const voterId = getCurrentVoterId();
             const confirmedList = Array.isArray(spot.confirmedBy) ? [...spot.confirmedBy] : [];
-            if (confirmedList.includes(voterId)) {
+            if (confirmedList.includes(voterId) || hasLocalReaction("confirm", spotId)) {
                 showToast("ℹ️ この危険メモの改善報告は既に送信済みです（1アカウント1回まで）");
+                return;
+            }
+
+            if (isUncountedActor()) {
+                markLocalReaction("confirm", spotId);
+                renderDangerSpots();
+                showToast(`✅ 改善確認を報告しました（${uncountedNote()}）`);
                 return;
             }
 
@@ -3899,7 +3987,7 @@
 
             const voterId = getCurrentVoterId();
             const reportedList = Array.isArray(spot.reportedBy) ? spot.reportedBy : [];
-            if (reportedList.includes(voterId)) {
+            if (reportedList.includes(voterId) || hasLocalReaction("report", spotId)) {
                 showToast("ℹ️ この投稿には既に通報を送信済みです（1アカウント1回まで）");
                 return;
             }
@@ -3929,8 +4017,15 @@
 
             const voterId = getCurrentVoterId();
             const reportedList = Array.isArray(spot.reportedBy) ? [...spot.reportedBy] : [];
-            if (reportedList.includes(voterId)) {
+            if (reportedList.includes(voterId) || hasLocalReaction("report", spotId)) {
                 showToast("ℹ️ この投稿には既に通報を送信済みです");
+                return;
+            }
+
+            if (isUncountedActor()) {
+                markLocalReaction("report", spotId);
+                renderDangerSpots();
+                showToast(`🚨 不適切な投稿として通報を受け付けました（${uncountedNote()}）`);
                 return;
             }
 
@@ -5903,6 +5998,7 @@ showToast("⬇️ CSVをダウンロードしました");
             // restoreSavedAccountSession() が最新ポイントで上書きする。
             const restoredLocally = restoreLocalSessionOnBoot();
             updateRankUI();
+            updateDemoModeUI();
             // 文字サイズの復元（Ver.8.10）：保存がなければ「大」を初期設定にする。
             try {
                 const savedTextSize = localStorage.getItem("mamori-map-dx:text-size:v1");
