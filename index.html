@@ -135,7 +135,7 @@
             background: #cbd5e1;
             border-radius: 9999px;
         }
-        /* Ver.8.17: 地図の最大画面化（検索・ルート検索・地点選択時の投稿のみボタン表示） */
+        /* Ver.8.17: 地図の最大画面化。Ver.8.21で天気・マイピンの切り替えも最大化中に表示 */
         #maximized-toolbar { display: none; }
         #maximized-post-btn { display: none; }
         #maximized-panel-close { display: none; }
@@ -149,7 +149,10 @@
         body.map-maximized #control-section nav,
         body.map-maximized #panel-footer { display: none; }
         body.map-maximized #maximized-panel-close { display: flex; }
-        body.map-maximized #map-section > div:not(#map):not(#maximized-toolbar):not(#proximity-alert-banner) { display: none !important; }
+        body.map-maximized #map-section > div:not(#map):not(#maximized-toolbar):not(#proximity-alert-banner):not(#map-pick-hints):not(#weather-panel):not(#my-pin-panel) { display: none !important; }
+        #map-pick-hints { position: absolute; left: 3.5rem; top: 7rem; z-index: 30; display: flex; flex-direction: column; align-items: flex-start; gap: 0.375rem; pointer-events: none; }
+        body.map-maximized #map-pick-hints { left: 50%; top: 7rem; transform: translateX(-50%); align-items: center; }
+        body.map-maximized #weather-panel, body.map-maximized #my-pin-panel { top: 9.5rem; }
         body.map-maximized #maximized-toolbar { display: flex; }
         body.map-maximized.point-selected #maximized-post-btn { display: inline-block; }
     </style>
@@ -698,11 +701,13 @@
                     <button type="button" onclick="enterMapMaximized()" class="bg-slate-900/90 hover:bg-slate-900 text-white px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                         <span>⛶ 地図を最大化</span>
                     </button>
-                    <button type="button" id="btn-weather" onclick="toggleWeatherPickMode()" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <button type="button" id="btn-weather" onclick="toggleWeatherPickMode()" aria-pressed="false" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                         <span>🌦 天気</span>
                     </button>
+                    <button type="button" id="btn-my-pin" onclick="toggleMyPinMode()" aria-pressed="false" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                        <span>📌 マイピン</span>
+                    </button>
                 </div>
-                <div id="weather-pick-hint" class="hidden bg-sky-700/95 text-white px-3 py-1.5 rounded-full shadow-md text-[11px] font-extrabold whitespace-nowrap">🌦 地図をタップすると、その場所の天気が見られるよ</div>
 
                 <!-- 初期状態は折りたたまれた凡例カード（北西側の道路・危険アイコンを隠さない） -->
                 <div id="map-legend-panel" class="hidden bg-white/95 backdrop-blur rounded-2xl shadow-xl border border-slate-200 p-3 text-[11px] space-y-1.5 w-60">
@@ -733,6 +738,12 @@
                         </label>
                     </div>
                 </div>
+            </div>
+
+            <!-- Ver.8.21: 天気・マイピンのタップ案内（最大化中も表示） -->
+            <div id="map-pick-hints">
+                <div id="weather-pick-hint" class="hidden bg-sky-700/95 text-white px-3 py-1.5 rounded-full shadow-md text-[11px] font-extrabold whitespace-nowrap">🌦 地図をタップすると、その場所の天気が見られるよ</div>
+                <div id="my-pin-pick-hint" class="hidden bg-fuchsia-700/95 text-white px-3 py-1.5 rounded-full shadow-md text-[11px] font-extrabold whitespace-nowrap">📌 地図をタップすると、自分の地図だけのピンが立つよ</div>
             </div>
 
             <!-- 【優先度3改善】地図右上：初期利用時のワンステップ行動案内チップ -->
@@ -786,10 +797,36 @@
                 <div id="weather-panel-body" class="overflow-y-auto text-xs"></div>
                 <div class="px-3.5 py-1.5 text-[10px] text-slate-500 border-t border-slate-100 flex-none">出典：Open-Meteo（天気予報データ）</div>
             </div>
-            <!-- Ver.8.17: 最大画面化中のツールバー（検索・ルート検索・地点選択時の投稿のみ） -->
+            <!-- Ver.8.21: マイピンを押したときのメニュー -->
+            <div id="my-pin-panel" class="hidden absolute top-28 left-3 z-30 w-[300px] max-w-[88vw] bg-white/95 backdrop-blur rounded-2xl shadow-xl border border-fuchsia-200 flex-col overflow-hidden">
+                <div class="px-3.5 py-2.5 bg-fuchsia-700 text-white flex-none">
+                    <div class="text-[10px] font-bold text-fuchsia-100">📌 自分の地図だけのピン</div>
+                    <div id="my-pin-panel-title" class="font-extrabold text-sm truncate">マイピン</div>
+                    <div id="my-pin-panel-coords" class="text-[10px] text-fuchsia-100 truncate"></div>
+                </div>
+                <div class="p-3.5 space-y-3 text-xs">
+                    <div>
+                        <label for="my-pin-name-input" class="font-extrabold text-slate-800">✏️ 名称変更</label>
+                        <div class="flex gap-1.5 mt-1">
+                            <input type="text" id="my-pin-name-input" maxlength="40" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-800 focus:ring-2 focus:ring-fuchsia-500 focus:outline-none" placeholder="ピンの名前">
+                            <button type="button" onclick="saveMyPinName()" class="px-3 py-2 bg-fuchsia-700 hover:bg-fuchsia-800 text-white rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap">保存</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button type="button" onclick="openMyPinWeather()" class="px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap">🌦 天気予報</button>
+                        <button type="button" onclick="openMyPinRoute()" class="px-3 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap">🧭 ルート検索</button>
+                        <button type="button" onclick="deleteSelectedMyPin()" class="px-3 py-2 bg-white hover:bg-rose-50 text-rose-700 border border-rose-300 rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap">🗑️ 削除</button>
+                        <button type="button" onclick="closeMyPinMenu()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap">閉じる</button>
+                    </div>
+                    <p class="text-[10px] text-slate-500 leading-relaxed">このピンはこの端末の中だけに保存され、他の人の地図には表示されません。</p>
+                </div>
+            </div>
+            <!-- Ver.8.21: 最大画面化中のツールバー（検索・ルート検索・天気・マイピン・地点選択時の投稿） -->
             <div id="maximized-toolbar" class="absolute top-3 left-1/2 -translate-x-1/2 z-30 items-center justify-center gap-1.5 flex-wrap max-w-[96vw]">
                 <button type="button" onclick="openMaximizedPanel('search')" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">🔍 検索</button>
                 <button type="button" onclick="openMaximizedPanel('route')" class="bg-blue-700 hover:bg-blue-800 text-white px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">🧭 ルート検索</button>
+                <button type="button" id="btn-weather-max" onclick="toggleWeatherPickMode()" aria-pressed="false" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap"><span>🌦 天気</span></button>
+                <button type="button" id="btn-my-pin-max" onclick="toggleMyPinMode()" aria-pressed="false" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap"><span>📌 マイピン</span></button>
                 <button type="button" id="maximized-post-btn" onclick="openMaximizedPanel('post')" class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">⚠️ この場所に危険を投稿</button>
                 <button type="button" onclick="exitMapMaximized()" class="bg-slate-900/90 hover:bg-slate-900 text-white px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">✕ 戻る</button>
             </div>
@@ -1225,9 +1262,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="major" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.21（最新）｜自分の地図だけのマイピン</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">「📌 マイピン」をONにして地図をタップすると、自分の地図だけに表示されるピンが立てられます。ピンはこの端末の中だけに保存され、他の人には表示されません。ピンを押すと、天気予報・名称変更・ルート検索・削除を選べます。天気ボタンとマイピンの切り替えボタンは、地図の最大化中でも表示されます。</p>
+                </div>
 <div data-ver-type="weather-facility-search" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.20（最新）｜お店の名称検索で近くの店が出るように・天気予報ボタン</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.20｜お店の名称検索で近くの店が出るように・天気予報ボタン</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">施設・お店の「世界中の場所名で探して登録」で、チェーン店の名前を入れても遠くの店しか出ないことがありました。今いる場所の近くを優先して探すようにし、近くの実在のお店が上に出るようになりました。結果の名前をタップすると、登録前に地図で場所を確認できます。種類（コンビニ・スーパー・郵便局など）も表示されます。見つからないときは、表記を変える・市名を足すなどのヒントを表示します。あわせて、地図の「🌦 天気」ボタンを追加しました。ボタンを押してから地図をタップすると、その場所の前後24時間・1時間ごとの天気（天気・気温・降水確率）が見られます（出典：Open-Meteo）。</p>
@@ -2962,6 +3006,7 @@
             stationsLayerGroup = L.layerGroup().addTo(map);
             routeLayerGroup = L.layerGroup().addTo(map);
             trafficLayerGroup = L.layerGroup().addTo(map);
+            myPinLayerGroup = L.layerGroup().addTo(map);
 
             const userIcon = L.divIcon({
                 className: "custom-div-icon",
@@ -2989,6 +3034,11 @@
             });
 
             map.on("click", (e) => {
+                // Ver.8.21: マイピンモード中は自分のピンだけを立てる（投稿地点は動かさない）
+                if (typeof myPinMode !== "undefined" && myPinMode) {
+                    addMyPinAt(e.latlng.lat, e.latlng.lng);
+                    return;
+                }
                 // Ver.8.20: 天気モード中は天気パネルを開く（投稿地点は動かさない）
                 if (typeof weatherPickMode !== "undefined" && weatherPickMode) {
                     openWeatherAt(e.latlng.lat, e.latlng.lng);
@@ -3000,6 +3050,7 @@
             recenterToGPS(true);
             renderDangerSpots();
             renderFacilityPins();
+            renderMyPins();
         }
 
         function setSelectedPostLocation(lat, lng) {
@@ -3016,13 +3067,12 @@
         }
 
         // ===== Ver.8.17: 地図の最大画面化 =====
-        // 最大化中は他の人のメモ（危険ピン）はそのまま見え、ボタンは
-        // 検索・ルート検索と、地点を選択したときだけ出る投稿ボタンのみ。
+        // 最大化中は他の人のメモ（危険ピン）はそのまま見え、検索・ルート検索・
+        // 天気・マイピンの切り替えと、地点を選択したときだけ出る投稿ボタンを表示する。
         function isMapMaximized() {
             return document.body.classList.contains("map-maximized");
         }
         function enterMapMaximized() {
-            if (typeof exitWeatherMode === "function") exitWeatherMode();
             document.body.classList.add("map-maximized");
             document.body.classList.remove("panel-open");
             document.body.classList.remove("point-selected");
@@ -3061,8 +3111,7 @@
         // ===== Ver.8.20: 天気予報ボタン =====
         // 「🌦 天気」を押してから地図をタップすると、その地点の前後24時間・
         // 1時間ごとの天気パネルを開く。データはOpen-Meteo（無料・キー不要）。
-        // 最大化中はボタンバー自体が隠れ、最大化に入るときにモードも解除する
-        // （最大化中は検索・ルート検索・投稿のみという仕様を守る）。
+        // Ver.8.21からは最大化中も天気ボタンと案内・パネルを表示する。
         let weatherPickMode = false;
         let weatherMarker = null;
         let weatherRequestSeq = 0;
@@ -3086,6 +3135,7 @@
             else enterWeatherMode();
         }
         function enterWeatherMode() {
+            if (typeof exitMyPinMode === "function") exitMyPinMode();
             weatherPickMode = true;
             updateWeatherButton();
             const hint = document.getElementById("weather-pick-hint");
@@ -3106,11 +3156,23 @@
             exitWeatherMode();
         }
         function updateWeatherButton() {
-            const btn = document.getElementById("btn-weather");
-            if (!btn) return;
-            btn.className = weatherPickMode
-                ? "bg-sky-600 hover:bg-sky-500 text-white border border-sky-600 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                : "bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap";
+            const styles = {
+                "btn-weather": {
+                    on: "bg-sky-600 hover:bg-sky-500 text-white border border-sky-600 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap",
+                    off: "bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                },
+                "btn-weather-max": {
+                    on: "bg-sky-600 hover:bg-sky-500 text-white border border-sky-600 px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap",
+                    off: "bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                }
+            };
+            for (const [id, style] of Object.entries(styles)) {
+                const btn = document.getElementById(id);
+                if (!btn) continue;
+                btn.className = weatherPickMode ? style.on : style.off;
+                btn.setAttribute("aria-pressed", weatherPickMode ? "true" : "false");
+                btn.innerHTML = `<span>🌦 天気${weatherPickMode ? " ON" : ""}</span>`;
+            }
         }
         // Open-Meteoのhourlyから、現在時刻を中心に前後24時間（計49時間分）の
         // 行データを作る。時刻はその地点の現地時刻（timezone=auto）。
@@ -3205,6 +3267,197 @@
                 if (seq !== weatherRequestSeq) return;
                 body.innerHTML = `<p class="px-3.5 py-3 text-rose-700">天気を取得できませんでした。通信状況を確認して、もう一度地図をタップしてみてください。</p>`;
             }
+        }
+
+        // ===== Ver.8.21: マイピン（自分の地図だけのピン） =====
+        // ピンはこの端末の localStorage にだけ保存し、サーバーへ送らない。
+        // 通常表示でも最大化中でも表示され、押すと天気・名称変更・
+        // ルート検索・削除のメニューが開く。
+        const MY_PIN_STORAGE_KEY = "mamori-map-dx:my-pins:v1";
+        let myPinMode = false;
+        let myPins = loadMyPins();
+        let myPinLayerGroup = null;
+        let selectedMyPinId = null;
+
+        function loadMyPins() {
+            try {
+                const raw = localStorage.getItem(MY_PIN_STORAGE_KEY);
+                const list = raw ? JSON.parse(raw) : [];
+                if (!Array.isArray(list)) return [];
+                return list.filter((p) => p && typeof p.id === "string" && typeof p.name === "string"
+                    && Number.isFinite(p.lat) && Number.isFinite(p.lng)
+                    && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180)
+                    .map((p) => ({ id: p.id, name: p.name.slice(0, 40) || "マイピン", lat: p.lat, lng: p.lng, createdAt: p.createdAt || null }));
+            } catch { return []; }
+        }
+        function saveMyPins() {
+            try {
+                localStorage.setItem(MY_PIN_STORAGE_KEY, JSON.stringify(myPins));
+                return true;
+            } catch { return false; }
+        }
+        function getMyPin(id) {
+            return myPins.find((p) => p.id === id) || null;
+        }
+        function nextMyPinName() {
+            let max = 0;
+            for (const p of myPins) {
+                const m = /^マイピン(\d+)$/.exec(p.name || "");
+                if (m) max = Math.max(max, parseInt(m[1], 10));
+            }
+            return `マイピン${max + 1}`;
+        }
+        function createMyPin(lat, lng, name) {
+            const pin = {
+                id: `my-pin-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                name: (name || nextMyPinName()).slice(0, 40),
+                lat, lng,
+                createdAt: new Date().toISOString()
+            };
+            myPins.push(pin);
+            saveMyPins();
+            renderMyPins();
+            return pin;
+        }
+        function addMyPinAt(lat, lng) {
+            const pin = createMyPin(lat, lng);
+            const initialName = pin.name;
+            openMyPinMenu(pin.id);
+            showToast(`📌 「${pin.name}」を立てたよ。自分の地図だけに表示されるよ`);
+            // 地名が取れれば初期名に使う。配置やメニュー表示は待たせない。
+            (async () => {
+                try {
+                    const res = await withTimeout(fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=16&accept-language=${encodeURIComponent(getSearchLang())}`), 5000);
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    const a = data.address || {};
+                    const placeName = String(a.amenity || a.building || a.road || a.neighbourhood || a.suburb
+                        || a.city_district || a.city || a.town || a.village || shortPlaceName(data.display_name || "") || "")
+                        .trim().slice(0, 24);
+                    const current = getMyPin(pin.id);
+                    if (!placeName || !current || current.name !== initialName) return;
+                    current.name = placeName;
+                    saveMyPins();
+                    renderMyPins();
+                    if (selectedMyPinId === pin.id) refreshMyPinMenu();
+                } catch {}
+            })();
+            return pin;
+        }
+        function renderMyPins() {
+            if (!map || typeof L === "undefined") return;
+            if (!myPinLayerGroup) myPinLayerGroup = L.layerGroup().addTo(map);
+            myPinLayerGroup.clearLayers();
+            for (const pin of myPins) {
+                const icon = L.divIcon({
+                    className: "custom-div-icon",
+                    html: `<div style="display:flex;align-items:center;gap:3px;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35));"><div style="background:#a21caf;color:#fff;border:2px solid #fff;border-radius:9999px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:17px;flex:none;">📌</div><div style="background:rgba(162,28,175,.94);color:#fff;border:1.5px solid #fff;border-radius:9999px;padding:2px 7px;font-size:10px;font-weight:800;white-space:nowrap;max-width:92px;overflow:hidden;text-overflow:ellipsis;">${escHtml(pin.name)}</div></div>`,
+                    iconSize: [132, 34],
+                    iconAnchor: [17, 34]
+                });
+                const marker = L.marker([pin.lat, pin.lng], { icon, title: pin.name }).addTo(myPinLayerGroup);
+                marker.on("click", () => openMyPinMenu(pin.id));
+            }
+        }
+        function toggleMyPinMode() {
+            if (myPinMode) exitMyPinMode();
+            else enterMyPinMode();
+        }
+        function enterMyPinMode() {
+            if (typeof exitWeatherMode === "function" && weatherPickMode) exitWeatherMode();
+            myPinMode = true;
+            updateMyPinButton();
+            const hint = document.getElementById("my-pin-pick-hint");
+            if (hint) hint.classList.remove("hidden");
+            showToast("📌 地図をタップすると、自分の地図だけのピンが立つよ");
+        }
+        function exitMyPinMode() {
+            myPinMode = false;
+            updateMyPinButton();
+            const hint = document.getElementById("my-pin-pick-hint");
+            if (hint) hint.classList.add("hidden");
+        }
+        function updateMyPinButton() {
+            const styles = {
+                "btn-my-pin": {
+                    on: "bg-fuchsia-700 hover:bg-fuchsia-600 text-white border border-fuchsia-700 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap",
+                    off: "bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                },
+                "btn-my-pin-max": {
+                    on: "bg-fuchsia-700 hover:bg-fuchsia-600 text-white border border-fuchsia-700 px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap",
+                    off: "bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap"
+                }
+            };
+            for (const [id, style] of Object.entries(styles)) {
+                const btn = document.getElementById(id);
+                if (!btn) continue;
+                btn.className = myPinMode ? style.on : style.off;
+                btn.setAttribute("aria-pressed", myPinMode ? "true" : "false");
+                btn.innerHTML = `<span>📌 マイピン${myPinMode ? " ON" : ""}</span>`;
+            }
+        }
+        function refreshMyPinMenu() {
+            const pin = getMyPin(selectedMyPinId);
+            if (!pin) return;
+            const title = document.getElementById("my-pin-panel-title");
+            const coords = document.getElementById("my-pin-panel-coords");
+            const input = document.getElementById("my-pin-name-input");
+            if (title) title.innerText = `📌 ${pin.name}`;
+            if (coords) coords.innerText = `緯度 ${pin.lat.toFixed(5)} / 経度 ${pin.lng.toFixed(5)}`;
+            if (input && document.activeElement !== input) input.value = pin.name;
+        }
+        function openMyPinMenu(id) {
+            const pin = getMyPin(id);
+            if (!pin) return;
+            selectedMyPinId = id;
+            refreshMyPinMenu();
+            const panel = document.getElementById("my-pin-panel");
+            if (panel) { panel.classList.remove("hidden"); panel.classList.add("flex"); }
+        }
+        function closeMyPinMenu() {
+            selectedMyPinId = null;
+            const panel = document.getElementById("my-pin-panel");
+            if (panel) { panel.classList.add("hidden"); panel.classList.remove("flex"); }
+        }
+        function saveMyPinName() {
+            const pin = getMyPin(selectedMyPinId);
+            const input = document.getElementById("my-pin-name-input");
+            if (!pin || !input) return;
+            const name = input.value.trim().slice(0, 40);
+            if (!name) { showToast("ピンの名前を入力してね"); return; }
+            pin.name = name;
+            saveMyPins();
+            renderMyPins();
+            refreshMyPinMenu();
+            showToast(`📌 ピンの名前を「${name}」に変えたよ`);
+        }
+        function openMyPinWeather() {
+            const pin = getMyPin(selectedMyPinId);
+            if (!pin) return;
+            closeMyPinMenu();
+            return openWeatherAt(pin.lat, pin.lng);
+        }
+        function openMyPinRoute() {
+            const pin = getMyPin(selectedMyPinId);
+            if (!pin) return;
+            const name = pin.name;
+            const lat = pin.lat, lng = pin.lng;
+            closeMyPinMenu();
+            const input = document.getElementById("route-destination-input");
+            if (input) input.value = name;
+            if (isMapMaximized()) openMaximizedPanel("route");
+            else switchTab("route");
+            return drawTwoRoutesComparison(name, lat, lng);
+        }
+        function deleteSelectedMyPin() {
+            const pin = getMyPin(selectedMyPinId);
+            if (!pin) return;
+            if (!confirm(`「${pin.name}」を削除しますか？\nこの端末の地図から消えます。`)) return;
+            myPins = myPins.filter((p) => p.id !== pin.id);
+            saveMyPins();
+            renderMyPins();
+            closeMyPinMenu();
+            showToast(`🗑️ 「${pin.name}」を削除したよ`);
         }
 
         function useCurrentLocationForPost() {
@@ -5636,7 +5889,9 @@ showToast("⬇️ CSVをダウンロードしました");
             handlePhotoUpload, togglePhotoPrivacyBlur, analyzePhotoWithAI, translateSpotWithAI,
             searchAndCompareRoutes, quickSelectPresetDestination, runDemoTwoRoutes, setRouteDisplayMode,
             simulateProximityDemo, fetchOfficialByGPSLocation,
-            toggleEmergencyStationsLayer, toggleOfficialPinsLayer, focusOfficialIncidentOnMap
+            toggleEmergencyStationsLayer, toggleOfficialPinsLayer, focusOfficialIncidentOnMap,
+            toggleWeatherPickMode, closeWeatherPanel, toggleMyPinMode, openMyPinMenu, closeMyPinMenu,
+            saveMyPinName, openMyPinWeather, openMyPinRoute, deleteSelectedMyPin
         });
 
         function bootstrapApp() {
