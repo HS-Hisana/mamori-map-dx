@@ -606,7 +606,7 @@
                                 <input type="text" id="facility-name-search" placeholder="場所名（例：東京駅、London Station）" class="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
                                 <button type="button" onclick="searchFacilityByName()" class="px-3 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap">検索</button>
                             </div>
-                            <p class="text-[10px] text-slate-500 leading-relaxed">日本中・世界中の建物やお店の名前で検索できます。見つかった場所をタップして登録すると、地図にピンが表示されます。「🔍 近くの施設を探す」は今いる場所の近く（世界のどこでも）から探します。</p>
+                            <p class="text-[10px] text-slate-500 leading-relaxed">日本中・世界中の建物やお店の名前で検索できます。見つかった場所の名前をタップすると登録前に地図で場所を確認でき、「登録する」を押すと地図にピンが表示されます。近くの場所を優先して表示します。「🔍 近くの施設を探す」は今いる場所の近く（世界のどこでも）から探します。</p>
                         </div>
                         <input type="text" id="facility-search" placeholder="施設名で検索（例：郵便局）" oninput="renderFacilityList()" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none">
                         <div class="flex items-center gap-2 flex-wrap">
@@ -698,7 +698,11 @@
                     <button type="button" onclick="enterMapMaximized()" class="bg-slate-900/90 hover:bg-slate-900 text-white px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                         <span>⛶ 地図を最大化</span>
                     </button>
+                    <button type="button" id="btn-weather" onclick="toggleWeatherPickMode()" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                        <span>🌦 天気</span>
+                    </button>
                 </div>
+                <div id="weather-pick-hint" class="hidden bg-sky-700/95 text-white px-3 py-1.5 rounded-full shadow-md text-[11px] font-extrabold whitespace-nowrap">🌦 地図をタップすると、その場所の天気が見られるよ</div>
 
                 <!-- 初期状態は折りたたまれた凡例カード（北西側の道路・危険アイコンを隠さない） -->
                 <div id="map-legend-panel" class="hidden bg-white/95 backdrop-blur rounded-2xl shadow-xl border border-slate-200 p-3 text-[11px] space-y-1.5 w-60">
@@ -769,6 +773,18 @@
                         閉じる
                     </button>
                 </div>
+            </div>
+            <!-- Ver.8.20: 天気予報パネル（前後24時間・1時間ごと） -->
+            <div id="weather-panel" class="hidden absolute top-14 right-3 z-30 w-[300px] max-w-[88vw] bg-white/95 backdrop-blur rounded-2xl shadow-xl border border-sky-200 flex-col overflow-hidden" style="max-height:calc(100% - 4.5rem)">
+                <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-sky-700 text-white flex-none">
+                    <div class="min-w-0">
+                        <div class="font-extrabold text-xs">🌦 天気（前後24時間・1時間ごと）</div>
+                        <div id="weather-panel-place" class="text-[10px] text-sky-100 truncate">タップした場所</div>
+                    </div>
+                    <button type="button" onclick="closeWeatherPanel()" class="px-2.5 py-1 bg-white/20 hover:bg-white/30 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap flex-none">閉じる</button>
+                </div>
+                <div id="weather-panel-body" class="overflow-y-auto text-xs"></div>
+                <div class="px-3.5 py-1.5 text-[10px] text-slate-500 border-t border-slate-100 flex-none">出典：Open-Meteo（天気予報データ）</div>
             </div>
             <!-- Ver.8.17: 最大画面化中のツールバー（検索・ルート検索・地点選択時の投稿のみ） -->
             <div id="maximized-toolbar" class="absolute top-3 left-1/2 -translate-x-1/2 z-30 items-center justify-center gap-1.5 flex-wrap max-w-[96vw]">
@@ -1209,9 +1225,16 @@
             </div>
 
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
+<div data-ver-type="weather-facility-search" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.20（最新）｜お店の名称検索で近くの店が出るように・天気予報ボタン</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">施設・お店の「世界中の場所名で探して登録」で、チェーン店の名前を入れても遠くの店しか出ないことがありました。今いる場所の近くを優先して探すようにし、近くの実在のお店が上に出るようになりました。結果の名前をタップすると、登録前に地図で場所を確認できます。種類（コンビニ・スーパー・郵便局など）も表示されます。見つからないときは、表記を変える・市名を足すなどのヒントを表示します。あわせて、地図の「🌦 天気」ボタンを追加しました。ボタンを押してから地図をタップすると、その場所の前後24時間・1時間ごとの天気（天気・気温・降水確率）が見られます（出典：Open-Meteo）。</p>
+                </div>
 <div data-ver-type="traffic-datastore" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.19（最新）｜渋滞情報の表示を速く確実に</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.19｜渋滞情報の表示を速く確実に</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">全国の交通量データを5分ごとに自動で集めて、GitHubのデータ置き場に置くようにしました。アプリはそこから読むので、中継サーバーを経由せず、表示が速くて確実になりました。データ置き場が古い・読めないときは、従来の取得方法に自動で切り替わります。</p>
@@ -2966,6 +2989,11 @@
             });
 
             map.on("click", (e) => {
+                // Ver.8.20: 天気モード中は天気パネルを開く（投稿地点は動かさない）
+                if (typeof weatherPickMode !== "undefined" && weatherPickMode) {
+                    openWeatherAt(e.latlng.lat, e.latlng.lng);
+                    return;
+                }
                 setSelectedPostLocation(e.latlng.lat, e.latlng.lng);
             });
 
@@ -2994,6 +3022,7 @@
             return document.body.classList.contains("map-maximized");
         }
         function enterMapMaximized() {
+            if (typeof exitWeatherMode === "function") exitWeatherMode();
             document.body.classList.add("map-maximized");
             document.body.classList.remove("panel-open");
             document.body.classList.remove("point-selected");
@@ -3028,6 +3057,155 @@
             if (!document.fullscreenElement && isMapMaximized()) exitMapMaximized();
             setTimeout(() => { if (map) map.invalidateSize(); }, 60);
         });
+
+        // ===== Ver.8.20: 天気予報ボタン =====
+        // 「🌦 天気」を押してから地図をタップすると、その地点の前後24時間・
+        // 1時間ごとの天気パネルを開く。データはOpen-Meteo（無料・キー不要）。
+        // 最大化中はボタンバー自体が隠れ、最大化に入るときにモードも解除する
+        // （最大化中は検索・ルート検索・投稿のみという仕様を守る）。
+        let weatherPickMode = false;
+        let weatherMarker = null;
+        let weatherRequestSeq = 0;
+        const WEATHER_CODE_LABELS = {
+            0: ["☀️", "快晴"], 1: ["🌤️", "晴れ"], 2: ["⛅", "晴れ時々くもり"], 3: ["☁️", "くもり"],
+            45: ["🌫️", "霧"], 48: ["🌫️", "霧"],
+            51: ["🌦️", "霧雨"], 53: ["🌦️", "霧雨"], 55: ["🌦️", "霧雨"],
+            56: ["🌧️", "着氷性の霧雨"], 57: ["🌧️", "着氷性の霧雨"],
+            61: ["🌧️", "雨"], 63: ["🌧️", "雨"], 65: ["🌧️", "雨"],
+            66: ["🌧️", "着氷性の雨"], 67: ["🌧️", "着氷性の雨"],
+            71: ["🌨️", "雪"], 73: ["🌨️", "雪"], 75: ["🌨️", "雪"], 77: ["🌨️", "霧雪"],
+            80: ["🌦️", "にわか雨"], 81: ["🌦️", "にわか雨"], 82: ["🌦️", "にわか雨"],
+            85: ["🌨️", "にわか雪"], 86: ["🌨️", "にわか雪"],
+            95: ["⛈️", "雷雨"], 96: ["⛈️", "雹を伴う雷雨"], 99: ["⛈️", "雹を伴う雷雨"]
+        };
+        function weatherCodeInfo(code) {
+            return WEATHER_CODE_LABELS[code] || ["🌡️", "天気不明"];
+        }
+        function toggleWeatherPickMode() {
+            if (weatherPickMode) exitWeatherMode();
+            else enterWeatherMode();
+        }
+        function enterWeatherMode() {
+            weatherPickMode = true;
+            updateWeatherButton();
+            const hint = document.getElementById("weather-pick-hint");
+            if (hint) hint.classList.remove("hidden");
+            showToast("🌦 地図をタップすると、その場所の前後24時間の天気が見られるよ");
+        }
+        function exitWeatherMode() {
+            weatherPickMode = false;
+            weatherRequestSeq++;
+            updateWeatherButton();
+            const hint = document.getElementById("weather-pick-hint");
+            if (hint) hint.classList.add("hidden");
+            const panel = document.getElementById("weather-panel");
+            if (panel) { panel.classList.add("hidden"); panel.classList.remove("flex"); }
+            if (weatherMarker && map) { map.removeLayer(weatherMarker); weatherMarker = null; }
+        }
+        function closeWeatherPanel() {
+            exitWeatherMode();
+        }
+        function updateWeatherButton() {
+            const btn = document.getElementById("btn-weather");
+            if (!btn) return;
+            btn.className = weatherPickMode
+                ? "bg-sky-600 hover:bg-sky-500 text-white border border-sky-600 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                : "bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap";
+        }
+        // Open-Meteoのhourlyから、現在時刻を中心に前後24時間（計49時間分）の
+        // 行データを作る。時刻はその地点の現地時刻（timezone=auto）。
+        function buildWeatherRows(hourly, nowMs, utcOffsetSec) {
+            const times = (hourly && hourly.time) || [];
+            if (!times.length) return [];
+            const local = new Date(nowMs + (utcOffsetSec || 0) * 1000);
+            const pad = (n) => String(n).padStart(2, "0");
+            const todayStr = `${local.getUTCFullYear()}-${pad(local.getUTCMonth() + 1)}-${pad(local.getUTCDate())}`;
+            const nowPrefix = `${todayStr}T${pad(local.getUTCHours())}`;
+            let idx = times.findIndex((t) => t.slice(0, 13) === nowPrefix);
+            if (idx < 0) {
+                // ちょうどの時間帯が無ければ、現在時刻に最も近い行を中心にする
+                const target = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), local.getUTCHours());
+                let best = Infinity;
+                times.forEach((t, i) => {
+                    const ms = Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 1, +t.slice(8, 10), +t.slice(11, 13));
+                    if (Math.abs(ms - target) < best) { best = Math.abs(ms - target); idx = i; }
+                });
+            }
+            const start = Math.max(0, idx - 24);
+            const end = Math.min(times.length, idx + 25);
+            const todayMs = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+            const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
+            const rows = [];
+            for (let i = start; i < end; i++) {
+                const t = times[i];
+                const y = +t.slice(0, 4), mo = +t.slice(5, 7), d = +t.slice(8, 10), h = +t.slice(11, 13);
+                const dayDiff = Math.round((Date.UTC(y, mo - 1, d) - todayMs) / 86400000);
+                const rel = dayDiff === -1 ? "昨日" : dayDiff === 0 ? "今日" : dayDiff === 1 ? "明日" : dayDiff === 2 ? "明後日" : "";
+                const info = weatherCodeInfo((hourly.weather_code || [])[i]);
+                const temp = (hourly.temperature_2m || [])[i];
+                const precip = (hourly.precipitation_probability || [])[i];
+                rows.push({
+                    time: t,
+                    dateLabel: `${mo}/${d}（${weekdays[new Date(Date.UTC(y, mo - 1, d)).getUTCDay()]}）`,
+                    hourLabel: `${h}:00`,
+                    rel,
+                    isNow: i === idx,
+                    icon: info[0],
+                    label: info[1],
+                    temp: (temp === null || temp === undefined) ? null : Math.round(temp),
+                    precipProb: (precip === null || precip === undefined) ? null : Math.round(precip)
+                });
+            }
+            return rows;
+        }
+        function renderWeatherRows(rows) {
+            const head = `<div class="flex items-center gap-2 px-3.5 py-1.5 bg-sky-50 text-[10px] font-extrabold text-sky-900 border-b border-sky-100"><span class="w-[118px] flex-none">日時</span><span class="flex-1">天気</span><span class="w-[44px] text-right flex-none">気温</span><span class="w-[58px] text-right flex-none">降水確率</span></div>`;
+            return head + rows.map((r) => `<div ${r.isNow ? 'id="weather-row-now"' : ""} class="flex items-center gap-2 px-3.5 py-1.5 border-b border-slate-100 ${r.isNow ? "bg-sky-100 font-extrabold text-slate-900" : "text-slate-700"}"><span class="w-[118px] flex-none">${r.rel ? `<span class="text-sky-700 font-extrabold">${r.rel}</span> ` : ""}${r.dateLabel} ${r.hourLabel}${r.isNow ? ' <span class="bg-sky-600 text-white text-[9px] font-extrabold px-1 py-0.5 rounded">今</span>' : ""}</span><span class="flex-1">${r.icon} ${escHtml(r.label)}</span><span class="w-[44px] text-right flex-none">${r.temp === null ? "—" : r.temp + "℃"}</span><span class="w-[58px] text-right flex-none text-sky-700">${r.precipProb === null ? "—" : "☔ " + r.precipProb + "%"}</span></div>`).join("");
+        }
+        async function openWeatherAt(lat, lng) {
+            const panel = document.getElementById("weather-panel");
+            const body = document.getElementById("weather-panel-body");
+            const place = document.getElementById("weather-panel-place");
+            if (!panel || !body) return;
+            const seq = ++weatherRequestSeq;
+            panel.classList.remove("hidden");
+            panel.classList.add("flex");
+            if (place) place.innerText = `📍 緯度 ${lat.toFixed(3)} / 経度 ${lng.toFixed(3)}`;
+            body.innerHTML = `<p class="px-3.5 py-3 text-slate-500">天気を調べています…</p>`;
+            if (map && typeof L !== "undefined") {
+                if (weatherMarker) { map.removeLayer(weatherMarker); weatherMarker = null; }
+                const icon = L.divIcon({ className: "custom-div-icon", html: `<div class="spot-pin-badge bg-sky-600 text-white">🌦</div>`, iconSize: [34, 34], iconAnchor: [17, 34] });
+                weatherMarker = L.marker([lat, lng], { icon }).addTo(map);
+            }
+            // 場所の名前が分かればタイトルに出す（失敗しても天気表示は続ける）
+            (async () => {
+                try {
+                    const res = await withTimeout(fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=12&accept-language=${encodeURIComponent(getSearchLang())}`), 5000);
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    if (seq !== weatherRequestSeq || !place) return;
+                    const a = data.address || {};
+                    const name = [a.city || a.town || a.village || a.county, a.state || a.province].filter(Boolean).join("・")
+                        || shortPlaceName(data.display_name || "");
+                    if (name) place.innerText = `📍 ${name}（緯度 ${lat.toFixed(3)} / 経度 ${lng.toFixed(3)}）`;
+                } catch {}
+            })();
+            try {
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&hourly=temperature_2m,precipitation_probability,weather_code&past_days=1&forecast_days=2&timezone=auto`;
+                const res = await withTimeout(fetch(url), 10000);
+                if (!res.ok) throw new Error("open-meteo " + res.status);
+                const data = await res.json();
+                if (seq !== weatherRequestSeq) return;
+                const rows = buildWeatherRows(data.hourly, Date.now(), data.utc_offset_seconds);
+                if (!rows.length) throw new Error("no hourly data");
+                body.innerHTML = renderWeatherRows(rows);
+                const nowRow = document.getElementById("weather-row-now");
+                if (nowRow) body.scrollTop = Math.max(0, nowRow.offsetTop - body.clientHeight / 2 + nowRow.clientHeight / 2);
+            } catch (e) {
+                if (seq !== weatherRequestSeq) return;
+                body.innerHTML = `<p class="px-3.5 py-3 text-rose-700">天気を取得できませんでした。通信状況を確認して、もう一度地図をタップしてみてください。</p>`;
+            }
+        }
 
         function useCurrentLocationForPost() {
             setSelectedPostLocation(currentUserLocation.lat, currentUserLocation.lng);
@@ -3723,8 +3901,9 @@
         // 地点検索（Ver.8.18）：世界中どこでも確実に表示できるよう、候補を
         // 「重要度＋種類の一致−距離」で並び替える。通信失敗はnull、結果なしは
         // []を返して区別する（以前は見つからないと近くの適当な地点へ案内していた）。
-        async function searchNominatim(q, limit) {
-            const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(q)}&limit=${limit}&accept-language=${encodeURIComponent(getSearchLang())}`;
+        async function searchNominatim(q, limit, opts) {
+            let url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&q=${encodeURIComponent(q)}&limit=${limit}&accept-language=${encodeURIComponent(getSearchLang())}`;
+            if (opts && opts.viewbox) url += `&viewbox=${opts.viewbox}&bounded=${opts.bounded ? 1 : 0}`;
             for (let attempt = 0; attempt < 2; attempt++) {
                 try {
                     const res = await withTimeout(fetch(url), 6000);
@@ -4498,29 +4677,134 @@
                 if (box) box.innerHTML = `<p class="text-xs text-rose-700 bg-white p-3 rounded-2xl border border-rose-200">施設の検索に失敗しました。通信状況を確認して、もう一度お試しください。</p>`;
             }
         }
+        // 施設・お店の名称検索（Ver.8.20）：メインの地点検索と同じく
+        // クエリのバリエーションを複数投げて統合・重複除去する。現在地
+        // まわりのviewbox＋bounded=1で近くの実在店舗を候補に入れる
+        // （チェーン店名はこれが無いと遠くの店しか出ない）。世界中の検索も
+        // 合わせるので、遠くの有名地点も見つかる。
+        function facilityCategoryOf(d) {
+            const cls = d.class || "", type = d.type || "";
+            if (cls === "shop") {
+                if (type === "convenience") return { cat: "お店", label: "コンビニ" };
+                if (type === "supermarket") return { cat: "お店", label: "スーパー" };
+                if (type === "mall" || type === "department_store") return { cat: "お店", label: "ショッピング施設" };
+                return { cat: "お店", label: "お店" };
+            }
+            if (cls === "amenity") {
+                if (type === "post_office") return { cat: "公共", label: "郵便局" };
+                if (type === "school" || type === "university" || type === "kindergarten" || type === "college") return { cat: "学校", label: "学校" };
+                if (type === "hospital" || type === "clinic") return { cat: "公共", label: "病院" };
+                if (type === "pharmacy") return { cat: "公共", label: "薬局" };
+                if (type === "police") return { cat: "警察", label: "警察" };
+                if (type === "restaurant" || type === "cafe" || type === "fast_food" || type === "bar") return { cat: "お店", label: "飲食店" };
+                if (type === "fuel") return { cat: "お店", label: "ガソリンスタンド" };
+                if (type === "bank" || type === "atm") return { cat: "公共", label: "銀行" };
+                if (type === "library" || type === "townhall" || type === "community_centre") return { cat: "公共", label: "公共施設" };
+                return { cat: "公共", label: "施設" };
+            }
+            if (cls === "railway" && (type === "station" || type === "halt" || type === "stop")) return { cat: "駅", label: "駅" };
+            if (cls === "leisure" && type === "park") return { cat: "公園", label: "公園" };
+            if (cls === "tourism") return { cat: "公共", label: "観光スポット" };
+            if (cls === "building" && type === "retail") return { cat: "お店", label: "お店" };
+            // class/typeで分からないときは名前から推測する（従来どおり）
+            const name = d.display_name || "";
+            if (/station|駅/.test(name)) return { cat: "駅", label: "駅" };
+            if (/school|高校|中学校|小学校|大学/.test(name)) return { cat: "学校", label: "学校" };
+            return { cat: "公共", label: "場所" };
+        }
+        // 施設検索用の並び替え：名前の一致と近さを重視し、近くの実在の
+        // 店が上に出るようにする（距離の減点は60kmで頭打ちにして、
+        // 遠くの有名地点が名前一致で残るようにする）。
+        function rankFacilityCandidates(list, query, fromLat, fromLng) {
+            return list.map((d) => {
+                const distKm = haversineMeters(fromLat, fromLng, parseFloat(d.lat), parseFloat(d.lon)) / 1000;
+                const short = shortPlaceName(d.display_name);
+                const nameBonus = short === query ? 0.5 : short.startsWith(query) ? 0.3 : short.includes(query) ? 0.1 : 0;
+                const score = (d.importance || 0) * 0.4 + nameBonus + placeTypeBonus(query, d)
+                    - 0.55 * Math.log10(Math.min(distKm, 60) + 1);
+                return { ...d, _distKm: distKm, _score: score };
+            }).sort((a, b) => b._score - a._score);
+        }
+        function mergePlaceResults(arrays) {
+            const seen = new Set();
+            const merged = [];
+            for (const list of arrays) {
+                if (!Array.isArray(list)) continue;
+                for (const d of list) {
+                    const key = `${shortPlaceName(d.display_name)}@${parseFloat(d.lat).toFixed(3)},${parseFloat(d.lon).toFixed(3)}`;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    merged.push(d);
+                }
+            }
+            return merged;
+        }
         async function searchFacilityByName() {
             const q = (document.getElementById("facility-name-search") || {}).value.trim();
             const box = document.getElementById("discover-results");
             if (!q) { alert("場所名を入力してください。"); return; }
-            if (box) box.innerHTML = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">「${escHtml(q)}」を世界中から探しています…</p>`;
-            try {
-                const raw = await searchNominatim(q, 10);
-                if (raw === null) throw new Error("nominatim failed");
-                const fromLat = (typeof currentUserLocation !== "undefined" && currentUserLocation) ? currentUserLocation.lat : DEFAULT_BASE_LAT;
-                const fromLng = (typeof currentUserLocation !== "undefined" && currentUserLocation) ? currentUserLocation.lng : DEFAULT_BASE_LNG;
-                const data = rankPlaceCandidates(raw, q, fromLat, fromLng).slice(0, 6);
-                if (!data.length) { if (box) box.innerHTML = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">「${escHtml(q)}」は見つかりませんでした。別の名前でお試しください。</p>`; return; }
-                window._nameSearchResults = data.map((d) => ({ name: d.display_name.split(",")[0], full: d.display_name, lat: parseFloat(d.lat), lng: parseFloat(d.lon), distKm: d._distKm, region: placeRegionLabel(d), cat: /station|駅/.test(d.display_name) ? "駅" : /school|高校|中学校|小学校|大学/.test(d.display_name) ? "学校" : "公共" }));
-                if (box) box.innerHTML = `<div class="bg-white p-3.5 rounded-2xl border border-blue-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-blue-900">🌍 「${escHtml(q)}」の検索結果（世界中）</h3>` + window._nameSearchResults.map((f, i) => `<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5"><span>🏬 ${escHtml(f.name)} <span class="text-slate-500">（${escHtml(f.region)}・${formatPlaceDistance(f.distKm)}）</span><br><span class="text-slate-500">${escHtml(f.full)}</span></span><button type="button" onclick="addNameSearchFacility(${i})" class="px-2 py-1 bg-blue-700 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap">登録する</button></div>`).join("") + `</div>`;
-            } catch (e) {
-                if (box) box.innerHTML = `<p class="text-xs text-rose-700 bg-white p-3 rounded-2xl border border-rose-200">検索に失敗しました。通信状況を確認して、もう一度お試しください。</p>`;
+            if (box) box.innerHTML = `<p class="text-xs text-slate-500 bg-white p-3 rounded-2xl border border-slate-200">「${escHtml(q)}」を探しています…（近くの場所を優先して表示します）</p>`;
+            const fromLat = (typeof currentUserLocation !== "undefined" && currentUserLocation) ? currentUserLocation.lat : DEFAULT_BASE_LAT;
+            const fromLng = (typeof currentUserLocation !== "undefined" && currentUserLocation) ? currentUserLocation.lng : DEFAULT_BASE_LNG;
+            const dLat = 0.15;
+            const dLng = 0.15 / Math.max(0.2, Math.cos(fromLat * Math.PI / 180));
+            const viewbox = `${(fromLng - dLng).toFixed(5)},${(fromLat + dLat).toFixed(5)},${(fromLng + dLng).toFixed(5)},${(fromLat - dLat).toFixed(5)}`;
+            const nearOpts = { viewbox, bounded: true };
+            const jobs = [
+                searchNominatim(q, 10, nearOpts),
+                searchNominatim(q, 10)
+            ];
+            for (const v of placeQueryVariants(q).slice(1)) jobs.push(searchNominatim(v, 5, nearOpts));
+            const noHyphen = q.replace(/[-－‐‑]/g, "");
+            if (noHyphen && noHyphen !== q) jobs.push(searchNominatim(noHyphen, 5, nearOpts));
+            const settled = await Promise.allSettled(jobs);
+            let anyOk = false;
+            const arrays = [];
+            for (const s of settled) {
+                if (s.status !== "fulfilled" || s.value === null) continue;
+                anyOk = true;
+                arrays.push(s.value);
             }
+            if (!anyOk) {
+                if (box) box.innerHTML = `<p class="text-xs text-rose-700 bg-white p-3 rounded-2xl border border-rose-200">検索に失敗しました。通信状況を確認して、もう一度お試しください。</p>`;
+                return;
+            }
+            const data = rankFacilityCandidates(mergePlaceResults(arrays), q, fromLat, fromLng).slice(0, 8);
+            if (!data.length) {
+                if (box) box.innerHTML = `<div class="bg-white p-3.5 rounded-2xl border border-amber-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-amber-900">「${escHtml(q)}」は見つかりませんでした</h3><p class="text-slate-600">名前の表記を変える（例：「セブンイレブン」→「セブン-イレブン」）、正式名称で入れる、市・県名を付け足す（例：「○○スーパー 岡山市」）と見つかることがあります。地図データに載っていないお店は、地図をタップして場所を合わせてから下のフォームで登録できます。</p></div>`;
+                return;
+            }
+            window._nameSearchResults = data.map((d) => {
+                const c = facilityCategoryOf(d);
+                return { name: shortPlaceName(d.display_name), full: d.display_name, lat: parseFloat(d.lat), lng: parseFloat(d.lon), distKm: d._distKm, region: placeRegionLabel(d), cat: c.cat, typeLabel: c.label };
+            });
+            const farHint = data[0]._distKm > 50
+                ? `<p class="text-slate-600">近くでは見つかりませんでした。遠くの候補だけが出ています。表記を変えたり、市・県名を付け足したりすると見つかることがあります。</p>` : "";
+            if (box) box.innerHTML = `<div class="bg-white p-3.5 rounded-2xl border border-blue-200 shadow-sm space-y-2 text-xs"><h3 class="font-extrabold text-blue-900">🌍 「${escHtml(q)}」の検索結果（近い順に表示）</h3><p class="text-slate-500">名前をタップすると、登録前に地図で場所を確認できます。</p>${farHint}` + window._nameSearchResults.map((f, i) => `<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5"><span class="cursor-pointer" onclick="previewNameSearchFacility(${i})" title="タップして地図で場所を確認">🏬 ${escHtml(f.name)} <span class="text-slate-500">（${escHtml(f.typeLabel)}・${escHtml(f.region)}・${formatPlaceDistance(f.distKm)}）</span><br><span class="text-slate-500">${escHtml(f.full)}</span><br><span class="text-blue-700 font-bold">📍 タップして地図で確認</span></span><button type="button" onclick="addNameSearchFacility(${i})" class="px-2 py-1 bg-blue-700 text-white rounded-lg text-[11px] font-extrabold cursor-pointer whitespace-nowrap">登録する</button></div>`).join("") + `</div>`;
+        }
+        // 登録前に地図で場所をプレビューする（Ver.8.20）
+        let nameSearchPreviewMarker = null;
+        function previewNameSearchFacility(i) {
+            const f = (window._nameSearchResults || [])[i];
+            if (!f || !map) return;
+            if (typeof L !== "undefined") {
+                if (nameSearchPreviewMarker) { map.removeLayer(nameSearchPreviewMarker); nameSearchPreviewMarker = null; }
+                const icon = L.divIcon({ className: "custom-div-icon", html: `<div class="spot-pin-badge bg-blue-700 text-white">🏬</div>`, iconSize: [34, 34], iconAnchor: [17, 34] });
+                nameSearchPreviewMarker = L.marker([f.lat, f.lng], { icon }).addTo(map)
+                    .bindPopup(`<b>🏬 ${escHtml(f.name)}</b><br>${escHtml(f.typeLabel)}・${escHtml(f.region)}・${formatPlaceDistance(f.distKm)}<br><span style="color:#64748b">${escHtml(f.full)}</span>`);
+                nameSearchPreviewMarker.openPopup();
+            }
+            map.setView([f.lat, f.lng], Math.max(map.getZoom ? map.getZoom() : 16, 16));
+            const section = document.getElementById("map-section");
+            if (section && section.scrollIntoView) section.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            showToast(`📍 「${f.name}」の場所を地図に表示しました（${formatPlaceDistance(f.distKm)}）`);
         }
         function addNameSearchFacility(i) {
             const f = (window._nameSearchResults || [])[i]; if (!f) return;
             const extra = facilityStoreGet(FACILITY_STORE_KEYS.extra);
             extra.push({ id: "user-" + Date.now() + "-name-" + i, name: f.name, cat: f.cat, desc: "世界中の場所名検索から登録した施設です。説明やトイレ・ゴミ箱の情報は未確認です。", products: "", toilet: "unknown", trash: "unknown", trashNote: "", lat: f.lat, lng: f.lng });
             facilityStoreSet(FACILITY_STORE_KEYS.extra, extra);
+            if (nameSearchPreviewMarker && map) { map.removeLayer(nameSearchPreviewMarker); nameSearchPreviewMarker = null; }
             renderFacilityPins(); renderFacilityList();
             if (map) map.setView([f.lat, f.lng], 16);
             alert(`「${f.name}」を登録しました。地図に🏬ピンが表示されます。`);
