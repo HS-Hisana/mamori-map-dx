@@ -420,6 +420,9 @@
                             <span class="font-bold text-slate-500">範囲：</span>
                             <button type="button" onclick="setTrafficRadius(5)" id="traffic-radius-5" class="px-2.5 py-1 bg-blue-700 text-white rounded-lg text-[11px] font-extrabold cursor-pointer">5km</button>
                             <button type="button" onclick="setTrafficRadius(10)" id="traffic-radius-10" class="px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg text-[11px] font-extrabold cursor-pointer">10km</button>
+                            <button type="button" onclick="setTrafficRadius(20)" id="traffic-radius-20" class="px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg text-[11px] font-extrabold cursor-pointer">20km</button>
+                            <button type="button" onclick="setTrafficRadius(50)" id="traffic-radius-50" class="px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg text-[11px] font-extrabold cursor-pointer">50km</button>
+                            <button type="button" onclick="setTrafficRadius(100)" id="traffic-radius-100" class="px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg text-[11px] font-extrabold cursor-pointer">100km</button>
                             <button type="button" onclick="fetchTraffic(true)" class="px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-[11px] font-extrabold cursor-pointer">🔄 更新</button>
                             <span id="traffic-updated-at" class="text-[10px] text-slate-500"></span>
                         </div>
@@ -434,7 +437,7 @@
                             <button type="button" onclick="setTrafficSort('volume')" id="traffic-sort-volume" class="px-2 py-0.5 bg-slate-200 text-slate-700 rounded-lg text-[10px] font-bold cursor-pointer">多い順</button>
                         </div>
                         <div id="traffic-list" class="space-y-2"></div>
-                        <p class="text-[10px] text-slate-500 leading-relaxed">出典：国土交通省・日本道路交通情報センター（JARTIC）交通量API（常設トラカン5分間値）。観測地点は国道などの一部のみで、すべての道路をカバーしていません。芳泉高校の10km圏内には観測地点がないため、その地域では「観測地点はありません」と表示し、最寄りの観測地点を案内します。表示は5分ごとに自動更新されます。</p>
+                        <p class="text-[10px] text-slate-500 leading-relaxed">出典：国土交通省・日本道路交通情報センター（JARTIC）交通量API（常設トラカン5分間値）。観測地点は国道などの一部のみで、すべての道路をカバーしていません。芳泉高校の10km圏内には観測地点がないため、5km・10kmでは「観測地点はありません」と表示し、最寄りの観測地点を案内します。範囲は5km・10km・20km・50km・100kmから選べ、20km以上に広げると周辺の観測地点が見られます。</p>
                     </div>
                 </div>
 
@@ -1314,7 +1317,14 @@
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
 <div data-ver-type="major" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.23（最新）｜緊急ピンボタン</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.24（最新）｜渋滞・交通量の範囲に20km・50km・100kmを追加</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">渋滞・交通量の表示範囲は今まで半径5km・10kmだけでしたが、20km・50km・100kmも選べるようになりました。芳泉高校の近くは10km圏内に観測地点がないため、20km以上に広げると周辺の観測地点が見られます。広い範囲で地点が多いときは、一覧は近い順（または多い順）に50地点まで表示し、地図には全地点を表示します。</p>
+                </div>
+<div data-ver-type="major" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.23｜緊急ピンボタン</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">地図に赤い「🆘 緊急」ボタンを追加しました（地図の最大化中も表示されます）。事故や遭難などで危険な状態の人が、確認画面で「緊急ピンを出す」を押すと、現在地に赤い緊急ピンが立ち、ログインしていない人も含め全員の地図に表示されます。緊急ピンがある間はお知らせバナーも出て、ピンを押すと何分前に出たかや、そこまでのルート検索ができます。出した本人は解除でき、解除しなくても6時間で自動的に消えます。デモモードのときは全員には送信されず、その端末だけに表示されます。</p>
@@ -5613,8 +5623,8 @@
         }
         // 混み具合は多い方の方向の台数（5分間）で4段階に分ける（Ver.8.18）。
         // 車線数が分からないため、あくまで目安。
-        // Ver.8.19: 交通量データ置き場（GitHub traffic-dataブランチ、5分ごとに
-        // 自動更新）。中継サーバー不要で速くて確実。古い・読めないときは
+        // Ver.8.19: 交通量データ置き場（GitHub traffic-dataブランチ）。
+        // 中継サーバー不要で速くて確実。古い・読めないときは
         // 従来の直接取得（fetchTrafficRange）に切り替える。
         const TRAFFIC_JSON_URL = "https://raw.githubusercontent.com/HS-Hisana/mamori-map-dx/traffic-data/traffic.json";
         function parseTrafficJson(payload, lat, lng) {
@@ -5634,10 +5644,15 @@
         }
         function trafficColor(busier) { return busier >= 90 ? "#dc2626" : busier >= 50 ? "#f97316" : busier >= 25 ? "#f59e0b" : "#10b981"; }
         function trafficLevel(busier) { return busier >= 90 ? "非常に多い" : busier >= 50 ? "多い" : busier >= 25 ? "やや多い" : "すいている"; }
+        // Ver.8.24: 範囲は5/10/20/50/100km（基準はGPS現在地、なければ芳泉高校）
+        const TRAFFIC_RADIUS_OPTIONS_KM = [5, 10, 20, 50, 100];
         function setTrafficRadius(km) {
+            if (!TRAFFIC_RADIUS_OPTIONS_KM.includes(km)) return;
             trafficRadiusKm = km;
-            document.getElementById("traffic-radius-5").className = km === 5 ? "px-2.5 py-1 bg-blue-700 text-white rounded-lg text-[11px] font-extrabold cursor-pointer" : "px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg text-[11px] font-extrabold cursor-pointer";
-            document.getElementById("traffic-radius-10").className = km === 10 ? "px-2.5 py-1 bg-blue-700 text-white rounded-lg text-[11px] font-extrabold cursor-pointer" : "px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg text-[11px] font-extrabold cursor-pointer";
+            TRAFFIC_RADIUS_OPTIONS_KM.forEach((r) => {
+                const el = document.getElementById("traffic-radius-" + r);
+                if (el) el.className = r === km ? "px-2.5 py-1 bg-blue-700 text-white rounded-lg text-[11px] font-extrabold cursor-pointer" : "px-2.5 py-1 bg-slate-200 text-slate-700 rounded-lg text-[11px] font-extrabold cursor-pointer";
+            });
             if (trafficOn) fetchTraffic(true);
         }
         function setTrafficSort(mode) {
@@ -5672,6 +5687,7 @@
                 const c = JSON.parse(localStorage.getItem(TRAFFIC_CACHE_KEY) || "null");
                 if (!c || !Array.isArray(c.points) || !c.points.length) return null;
                 if (Date.now() - c.savedAt > 60 * 60000) return null;
+                if ((c.radiusKm || 0) < trafficRadiusKm) return null;
                 if (haversineMeters(lat, lng, c.lat, c.lng) > trafficRadiusKm * 500) return null;
                 const pts = c.points.filter((t) => t.dist <= trafficRadiusKm * 1000);
                 return pts.length ? { points: pts } : null;
@@ -5754,19 +5770,25 @@
             if (!trafficLayerGroup) trafficLayerGroup = L.layerGroup().addTo(map);
             trafficLayerGroup.clearLayers();
             L.circle([lat, lng], { radius: trafficRadiusKm * 1000, color: "#2563eb", weight: 2, fillOpacity: 0.05 }).addTo(trafficLayerGroup);
+            const compactPins = trafficRadiusKm >= 50;
             trafficData.forEach((t) => {
                 const color = t.bad ? "#64748b" : trafficColor(t.busier);
-                const icon = L.divIcon({ className: "custom-div-icon", html: `<div style="background:${color};color:#fff;border:2px solid #fff;border-radius:9999px;min-width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.3);padding:0 4px;">${t.total}</div>`, iconSize: [34, 30], iconAnchor: [17, 15] });
+                const icon = L.divIcon({ className: "custom-div-icon", html: `<div style="background:${color};color:#fff;border:2px solid #fff;border-radius:9999px;min-width:${compactPins ? 24 : 30}px;height:${compactPins ? 24 : 30}px;display:flex;align-items:center;justify-content:center;font-size:${compactPins ? 10 : 11}px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.3);padding:0 4px;">${t.total}</div>`, iconSize: [compactPins ? 28 : 34, compactPins ? 24 : 30], iconAnchor: [compactPins ? 14 : 17, compactPins ? 12 : 15] });
                 const delta = (a, b) => (a == null || b == null ? "—" : (a - b > 0 ? "+" + (a - b) : String(a - b)) + "台");
                 L.marker([t.lat, t.lng], { icon }).addTo(trafficLayerGroup).bindPopup(`<div style="min-width:210px;"><b>🚗 交通量観測点</b><br>5分間の車の台数：<b>${t.total}台</b>（${trafficLevel(t.busier)}・1時間あたり約${t.total * 12}台）<br>上り ${t.up}台・下り ${t.down}台<br>5分前との差：${delta(t.total, t.prev)}　1時間前との差：${delta(t.total, t.hour)}${t.bad ? "<br><span style=\"color:#b91c1c;font-weight:700;\">⚠️ 計測異常のフラグがあるため参考値です</span>" : ""}<br><span style="color:#64748b;font-size:11px;">速度ではなく台数です。渋滞の目安としてご覧ください。観測時刻：${String(t.timeCode).slice(8, 10)}:${String(t.timeCode).slice(10, 12)}（約${trafficSlotMinutesAgo(t.timeCode)}分前）</span></div>`);
             });
         }
+        const TRAFFIC_LIST_LIMIT = 50;
         function renderTrafficList() {
             const el = document.getElementById("traffic-list");
             if (!el) return;
             if (!trafficData.length) return;
             const sorted = [...trafficData].sort((a, b) => trafficSort === "volume" ? b.total - a.total : a.dist - b.dist);
-            el.innerHTML = sorted.map((t) => {
+            const shown = sorted.slice(0, TRAFFIC_LIST_LIMIT);
+            const note = sorted.length > shown.length
+                ? `<p class="bg-blue-50 p-2.5 rounded-xl border border-blue-200 text-blue-900 leading-relaxed">半径${trafficRadiusKm}km以内に${sorted.length}地点あります。${trafficSort === "volume" ? "多い順" : "近い順"}に${shown.length}地点を表示しています（地図には全地点を表示）。</p>`
+                : "";
+            el.innerHTML = note + shown.map((t) => {
                 const color = t.bad ? "#64748b" : trafficColor(t.busier);
                 return `<div class="bg-white p-2.5 rounded-xl border border-slate-200 space-y-0.5 cursor-pointer hover:border-blue-400" onclick="focusTrafficPoint(${t.code})">
                     <div class="flex items-center justify-between gap-2"><span class="font-extrabold text-slate-900">🚗 観測点 ${t.code}${t.bad ? "（計測異常・参考値）" : ""}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full text-white whitespace-nowrap" style="background:${color}">${t.total}台/5分（${trafficLevel(t.busier)}）</span></div>
