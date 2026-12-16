@@ -149,7 +149,10 @@
         body.map-maximized #control-section nav,
         body.map-maximized #panel-footer { display: none; }
         body.map-maximized #maximized-panel-close { display: flex; }
-        body.map-maximized #map-section > div:not(#map):not(#maximized-toolbar):not(#proximity-alert-banner):not(#map-pick-hints):not(#weather-panel):not(#my-pin-panel) { display: none !important; }
+        body.map-maximized #map-section > div:not(#map):not(#maximized-toolbar):not(#proximity-alert-banner):not(#map-pick-hints):not(#weather-panel):not(#my-pin-panel):not(#emergency-banner):not(#emergency-panel) { display: none !important; }
+        /* Ver.8.23: 緊急ピンの点滅 */
+        @keyframes emergency-pulse { 0% { box-shadow: 0 0 0 0 rgba(220,38,38,.55); } 70% { box-shadow: 0 0 0 16px rgba(220,38,38,0); } 100% { box-shadow: 0 0 0 0 rgba(220,38,38,0); } }
+        .emergency-pin-dot { animation: emergency-pulse 1.6s ease-out infinite; }
         #map-pick-hints { position: absolute; left: 3.5rem; top: 7rem; z-index: 30; display: flex; flex-direction: column; align-items: flex-start; gap: 0.375rem; pointer-events: none; }
         body.map-maximized #map-pick-hints { left: 50%; top: 7rem; transform: translateX(-50%); align-items: center; }
         body.map-maximized #weather-panel, body.map-maximized #my-pin-panel { top: 9.5rem; }
@@ -713,6 +716,9 @@
                     <button type="button" id="btn-my-pin" onclick="toggleMyPinMode()" aria-pressed="false" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3 py-1.5 rounded-full shadow-md text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                         <span>📌 マイピン</span>
                     </button>
+                    <button type="button" id="btn-emergency" onclick="openEmergencyConfirm()" class="bg-red-600 hover:bg-red-700 text-white border-2 border-white px-3.5 py-1.5 rounded-full shadow-lg text-xs font-black flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+                        <span>🆘 緊急</span>
+                    </button>
                 </div>
 
                 <!-- 初期状態は折りたたまれた凡例カード（北西側の道路・危険アイコンを隠さない） -->
@@ -728,6 +734,7 @@
                         <div>🚧 段差・転倒</div>
                         <div>✅ 改善済み！</div>
                         <div>🚨 警察・速報</div>
+                        <div>🆘 緊急ピン</div>
                     </div>
                     <div class="border-t border-slate-100 pt-1.5 space-y-1 text-[10px]">
                         <label class="flex items-center justify-between cursor-pointer">
@@ -791,6 +798,29 @@
                     </button>
                 </div>
             </div>
+            <!-- Ver.8.23: 緊急ピンのお知らせバナー（最大化中も表示） -->
+            <div id="emergency-banner" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-30 max-w-[94vw]">
+                <button type="button" onclick="focusEmergencyPin()" class="bg-red-600 hover:bg-red-700 text-white border-2 border-yellow-300 px-4 py-2 rounded-full shadow-2xl text-xs sm:text-sm font-black cursor-pointer whitespace-nowrap animate-pulse">
+                    <span id="emergency-banner-text">🆘 緊急ピンが出ています</span>
+                </button>
+            </div>
+            <!-- Ver.8.23: 緊急ピンを押したときのパネル（最大化中も表示） -->
+            <div id="emergency-panel" class="hidden absolute top-28 left-3 z-30 w-[300px] max-w-[88vw] bg-white/95 backdrop-blur rounded-2xl shadow-xl border-2 border-red-500 flex-col overflow-hidden">
+                <div class="px-3.5 py-2.5 bg-red-600 text-white flex-none">
+                    <div class="font-black text-sm">🆘 緊急ピン</div>
+                    <div id="emergency-panel-time" class="text-[11px] font-bold text-red-100"></div>
+                </div>
+                <div class="p-3.5 space-y-3 text-xs">
+                    <p class="text-slate-700 leading-relaxed">事故や遭難などで助けが必要な人が、この場所に緊急ピンを出しています。近くにいる人は様子を確認してください。</p>
+                    <p id="emergency-panel-note" class="hidden text-[11px] font-bold text-amber-700 leading-relaxed"></p>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button type="button" onclick="routeToEmergencyPin()" class="px-3 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap">🧭 ここまでのルート検索</button>
+                        <button type="button" id="btn-emergency-resolve" onclick="resolveSelectedEmergencyPin()" class="hidden px-3 py-2 bg-white hover:bg-red-50 text-red-700 border border-red-400 rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap">🗑️ 解除する</button>
+                        <button type="button" onclick="closeEmergencyPanel()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap">閉じる</button>
+                    </div>
+                    <p class="text-[10px] text-slate-500 leading-relaxed">本当に危険なときは、まず110（警察）・119（救急・消防）に電話してください。緊急ピンは6時間で自動的に消えます。</p>
+                </div>
+            </div>
             <!-- Ver.8.20: 天気予報パネル（前後24時間・1時間ごと） -->
             <div id="weather-panel" class="hidden absolute top-14 right-3 z-30 w-[300px] max-w-[88vw] bg-white/95 backdrop-blur rounded-2xl shadow-xl border border-sky-200 flex-col overflow-hidden" style="max-height:calc(100% - 4.5rem)">
                 <div class="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-sky-700 text-white flex-none">
@@ -833,6 +863,7 @@
                 <button type="button" onclick="openMaximizedPanel('route')" class="bg-blue-700 hover:bg-blue-800 text-white px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">🧭 ルート検索</button>
                 <button type="button" id="btn-weather-max" onclick="toggleWeatherPickMode()" aria-pressed="false" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap"><span>🌦 天気</span></button>
                 <button type="button" id="btn-my-pin-max" onclick="toggleMyPinMode()" aria-pressed="false" class="bg-white/95 hover:bg-white text-slate-900 border border-slate-300 px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap"><span>📌 マイピン</span></button>
+                <button type="button" id="btn-emergency-max" onclick="openEmergencyConfirm()" class="bg-red-600 hover:bg-red-700 text-white border-2 border-white px-3.5 py-2 rounded-full shadow-lg text-xs font-black cursor-pointer whitespace-nowrap">🆘 緊急</button>
                 <button type="button" id="maximized-post-btn" onclick="openMaximizedPanel('post')" class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">⚠️ この場所に危険を投稿</button>
                 <button type="button" onclick="exitMapMaximized()" class="bg-slate-900/90 hover:bg-slate-900 text-white px-3.5 py-2 rounded-full shadow-lg text-xs font-extrabold cursor-pointer whitespace-nowrap">✕ 戻る</button>
             </div>
@@ -843,6 +874,19 @@
     <!-- 3. ウェルカムモーダル（優先度2・3改善 반영版）             -->
     <!-- ========================================================= -->
     <!-- 1.5 起動時の言語選択画面（Ver.8.1・ライブアプリ版と同じ仕組み） -->
+    <!-- Ver.8.23: 緊急ピンの確認画面（送信前に1度だけ表示） -->
+    <div id="emergency-confirm-modal" class="hidden fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-[70] flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border-t-8 border-red-600">
+            <h3 class="text-lg font-black text-red-700 text-center">🆘 緊急ピンを出しますか？</h3>
+            <p class="text-sm text-slate-800 leading-relaxed mt-3 font-bold">緊急ピンを全員に表示しますか？ 本当に危険なときは、まず110（警察）・119（救急・消防）に電話してください。</p>
+            <p id="emergency-confirm-note" class="text-xs text-slate-600 leading-relaxed mt-2">現在地に赤い緊急ピンが立ち、ログインしていない人も含め、他の全員の地図に表示されます。出した本人は解除でき、解除しなくても6時間で自動的に消えます。</p>
+            <div class="flex gap-2 mt-4">
+                <button type="button" onclick="closeEmergencyConfirm()" class="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 font-extrabold rounded-2xl cursor-pointer">キャンセル</button>
+                <button type="button" id="btn-emergency-confirm" onclick="confirmEmergencyPin()" class="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-black rounded-2xl cursor-pointer">緊急ピンを出す</button>
+            </div>
+        </div>
+    </div>
+
     <div id="language-gate-modal" class="hidden fixed inset-0 bg-[#0f2557]/95 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
         <div class="bg-white rounded-3xl max-w-md w-full max-h-[88vh] flex flex-col p-5 shadow-2xl">
             <h3 class="text-lg font-black text-slate-900 text-center">言語を選んでください</h3>
@@ -1270,7 +1314,14 @@
             <div id="version-history-container" class="py-3 space-y-3 overflow-y-auto flex-1 text-xs">
 <div data-ver-type="major" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.22（最新）｜ゲストとデモでは「ありがとう」等がカウントされないように</span>
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.23（最新）｜緊急ピンボタン</span>
+                        <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
+                    </div>
+                    <p class="text-slate-700">地図に赤い「🆘 緊急」ボタンを追加しました（地図の最大化中も表示されます）。事故や遭難などで危険な状態の人が、確認画面で「緊急ピンを出す」を押すと、現在地に赤い緊急ピンが立ち、ログインしていない人も含め全員の地図に表示されます。緊急ピンがある間はお知らせバナーも出て、ピンを押すと何分前に出たかや、そこまでのルート検索ができます。出した本人は解除でき、解除しなくても6時間で自動的に消えます。デモモードのときは全員には送信されず、その端末だけに表示されます。</p>
+                </div>
+<div data-ver-type="major" class="p-3.5 bg-gradient-to-r from-emerald-50 to-blue-50 border-l-4 border-emerald-600 rounded-r-2xl space-y-1 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-sm text-emerald-950">Ver.8.22｜ゲストとデモでは「ありがとう」等がカウントされないように</span>
                         <span class="bg-emerald-600 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full whitespace-nowrap">稼働中</span>
                     </div>
                     <p class="text-slate-700">ログインしていないときは、「ありがとう」・改善報告・通報のボタンを押せても、件数やポイントにはカウントされなくなりました。押した見た目だけがこの端末に残ります。あわせて、表示設定に発表デモ用の「🎭 デモモード」を追加しました。ONのあいだはログイン中でも同じ扱いになり、ヘッダーに「🎭 デモ中」と表示されます。</p>
@@ -2060,6 +2111,7 @@
             try { localStorage.setItem(DEMO_MODE_KEY, demoMode ? "1" : "0"); } catch {}
             updateDemoModeUI();
             renderDangerSpots();
+            renderEmergencyPins();
             showToast(demoMode
                 ? "🎭 デモモードをONにしました。「ありがとう」・改善報告・通報はカウントされません。"
                 : "🎭 デモモードをOFFにしました。通常どおりカウントされます。");
@@ -2328,10 +2380,16 @@
                 spotsCol,
                 (snapshot) => {
                     const userSubmittedSpots = [];
+                    const sharedEmergencyPins = [];
                     snapshot.forEach((docSnap) => {
                         const data = docSnap.data();
                         if (data && data.category && typeof data.lat === "number" && typeof data.lng === "number") {
                             const spotObj = { id: docSnap.id, ...data };
+                            // Ver.8.23: 緊急ピンは危険メモとは分けて扱う
+                            if (data.kind === "emergency") {
+                                sharedEmergencyPins.push(spotObj);
+                                return;
+                            }
                             userSubmittedSpots.push(spotObj);
 
                             if ((spotObj.reports || 0) >= 10 && isOwnSpot(spotObj) && !spotObj.penaltyApplied && !penalizedSpotIds.has(spotObj.id)) {
@@ -2341,7 +2399,9 @@
                     });
                     userSubmittedSpots.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
                     spotsData = mergeSpots(userSubmittedSpots, loadLocalSpots());
+                    emergencyPins = sharedEmergencyPins;
                     renderDangerSpots();
+                    renderEmergencyPins();
                     updateRankUI();
                 },
                 (err) => console.warn("リアルタイム購読エラー:", err)
@@ -3081,6 +3141,7 @@
             routeLayerGroup = L.layerGroup().addTo(map);
             trafficLayerGroup = L.layerGroup().addTo(map);
             myPinLayerGroup = L.layerGroup().addTo(map);
+            emergencyLayerGroup = L.layerGroup().addTo(map);
 
             const userIcon = L.divIcon({
                 className: "custom-div-icon",
@@ -3125,6 +3186,7 @@
             renderDangerSpots();
             renderFacilityPins();
             renderMyPins();
+            renderEmergencyPins();
         }
 
         function setSelectedPostLocation(lat, lng) {
@@ -3532,6 +3594,280 @@
             renderMyPins();
             closeMyPinMenu();
             showToast(`🗑️ 「${pin.name}」を削除したよ`);
+        }
+
+
+        // ===== Ver.8.23: 緊急ピン =====
+        // 事故・遭難などで危険な状態の人が、確認画面を経て現在地に赤い
+        // 緊急ピンを立て、全員の地図に表示する。保存先は既存の共有
+        // コレクション danger_spots（kind:"emergency"）で、既存の
+        // Firestoreルール（読取は全員可、作成・更新は匿名認証含む認証済み）
+        // のまま使える。解除は resolved:true への更新。期限は6時間で、
+        // 期限切れ・解除済みは表示しない。デモモード中は送信せず、
+        // この端末の localStorage だけに保存して表示する。
+        // 非ログインでも出せる（匿名認証で送信する）。
+        const EMERGENCY_TTL_MS = 6 * 60 * 60 * 1000;
+        const MY_EMERGENCY_KEY = "mamori-map-dx:my-emergency-pin:v1";
+        const DEMO_EMERGENCY_KEY = "mamori-map-dx:demo-emergency-pin:v1";
+        let emergencyPins = [];
+        let emergencyLayerGroup = null;
+        let selectedEmergencyId = null;
+        let emergencySending = false;
+
+        function isEmergencyActive(pin, now) {
+            if (!pin || pin.resolved) return false;
+            if (typeof pin.lat !== "number" || typeof pin.lng !== "number") return false;
+            const createdAt = pin.createdAt || 0;
+            if (!createdAt) return false;
+            const expiresAt = pin.expiresAt || (createdAt + EMERGENCY_TTL_MS);
+            return (now || Date.now()) < expiresAt;
+        }
+        function loadDemoEmergencyPin() {
+            try {
+                const pin = JSON.parse(localStorage.getItem(DEMO_EMERGENCY_KEY) || "null");
+                if (pin && isEmergencyActive(pin)) return pin;
+                if (pin) localStorage.removeItem(DEMO_EMERGENCY_KEY);
+            } catch {}
+            return null;
+        }
+        function activeEmergencyPins() {
+            const now = Date.now();
+            const list = (emergencyPins || []).filter((p) => isEmergencyActive(p, now));
+            const demoPin = loadDemoEmergencyPin();
+            if (demoPin) list.push(demoPin);
+            list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            return list;
+        }
+        function isOwnEmergencyPin(pin) {
+            if (!pin) return false;
+            if (pin.demo) return true;
+            if (firebaseTransportUser && pin.authorUid && pin.authorUid === firebaseTransportUser.uid) return true;
+            try {
+                const mine = JSON.parse(localStorage.getItem(MY_EMERGENCY_KEY) || "null");
+                return !!(mine && mine.id && mine.id === pin.id);
+            } catch { return false; }
+        }
+        function ownActiveEmergencyPin() {
+            return activeEmergencyPins().find((p) => isOwnEmergencyPin(p)) || null;
+        }
+        function emergencyAgeLabel(pin) {
+            const mins = Math.max(0, Math.floor((Date.now() - (pin.createdAt || Date.now())) / 60000));
+            if (mins < 1) return "いま";
+            if (mins < 60) return `${mins}分前`;
+            return `${Math.floor(mins / 60)}時間${mins % 60}分前`;
+        }
+        function updateEmergencyBanner() {
+            const banner = document.getElementById("emergency-banner");
+            const text = document.getElementById("emergency-banner-text");
+            if (!banner || !text) return;
+            const list = activeEmergencyPins();
+            if (list.length === 0) {
+                banner.classList.add("hidden");
+                return;
+            }
+            const latest = list[0];
+            text.innerText = list.length > 1
+                ? `🆘 緊急ピンが${list.length}件出ています（最新は${emergencyAgeLabel(latest)}）タップで場所を見る`
+                : `🆘 緊急ピンが出ています（${emergencyAgeLabel(latest)}）タップで場所を見る`;
+            banner.classList.remove("hidden");
+        }
+        function renderEmergencyPins() {
+            updateEmergencyBanner();
+            if (!map || typeof L === "undefined") return;
+            if (!emergencyLayerGroup) emergencyLayerGroup = L.layerGroup().addTo(map);
+            emergencyLayerGroup.clearLayers();
+            for (const pin of activeEmergencyPins()) {
+                const icon = L.divIcon({
+                    className: "custom-div-icon",
+                    html: `<div style="display:flex;align-items:center;gap:3px;filter:drop-shadow(0 2px 5px rgba(0,0,0,.4));"><div class="emergency-pin-dot" style="background:#dc2626;color:#fff;border:2.5px solid #fff;border-radius:9999px;width:40px;height:40px;display:flex;align-items:center;justify-content:center;font-size:19px;flex:none;">🆘</div><div style="background:rgba(220,38,38,.95);color:#fff;border:1.5px solid #fff;border-radius:9999px;padding:2px 8px;font-size:10px;font-weight:900;white-space:nowrap;">緊急・${escHtml(emergencyAgeLabel(pin))}</div></div>`,
+                    iconSize: [150, 40],
+                    iconAnchor: [20, 40]
+                });
+                const marker = L.marker([pin.lat, pin.lng], { icon, title: "🆘 緊急ピン", zIndexOffset: 1000 }).addTo(emergencyLayerGroup);
+                marker.on("click", () => openEmergencyPanel(pin.id));
+            }
+            if (selectedEmergencyId && !activeEmergencyPins().some((p) => p.id === selectedEmergencyId)) {
+                closeEmergencyPanel();
+            }
+        }
+        // 「○分前」の更新と期限切れの自動非表示
+        setInterval(() => { renderEmergencyPins(); }, 60000);
+
+        function openEmergencyConfirm() {
+            const own = ownActiveEmergencyPin();
+            if (own) {
+                showToast("🆘 すでに緊急ピンを出しています。解除してから、もう一度出せます。");
+                focusEmergencyPin(own.id);
+                return;
+            }
+            const note = document.getElementById("emergency-confirm-note");
+            if (note) {
+                note.innerText = demoMode
+                    ? "デモモードのため、全員には送信されず、この端末だけに表示されます。解除しなくても6時間で自動的に消えます。"
+                    : "現在地に赤い緊急ピンが立ち、ログインしていない人も含め、他の全員の地図に表示されます。出した本人は解除でき、解除しなくても6時間で自動的に消えます。";
+            }
+            const modal = document.getElementById("emergency-confirm-modal");
+            if (modal) modal.classList.remove("hidden");
+        }
+        function closeEmergencyConfirm() {
+            const modal = document.getElementById("emergency-confirm-modal");
+            if (modal) modal.classList.add("hidden");
+        }
+        function getEmergencyPosition() {
+            return new Promise((resolve) => {
+                const fallback = () => {
+                    const c = map ? map.getCenter() : currentUserLocation;
+                    resolve({ lat: c.lat, lng: c.lng, approx: true });
+                };
+                if (!navigator.geolocation) { fallback(); return; }
+                navigator.geolocation.getCurrentPosition(
+                    (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, approx: false }),
+                    fallback,
+                    { timeout: 5000, maximumAge: 30000, enableHighAccuracy: true }
+                );
+            });
+        }
+        async function confirmEmergencyPin() {
+            if (emergencySending) return;
+            if (ownActiveEmergencyPin()) {
+                closeEmergencyConfirm();
+                showToast("🆘 すでに緊急ピンを出しています。解除してから、もう一度出せます。");
+                return;
+            }
+            emergencySending = true;
+            closeEmergencyConfirm();
+            try {
+                const pos = await getEmergencyPosition();
+                const now = Date.now();
+                if (demoMode) {
+                    const pin = {
+                        id: `emergency-demo-${now}`,
+                        kind: "emergency", demo: true,
+                        lat: pos.lat, lng: pos.lng, approx: pos.approx,
+                        createdAt: now, expiresAt: now + EMERGENCY_TTL_MS, resolved: false
+                    };
+                    try { localStorage.setItem(DEMO_EMERGENCY_KEY, JSON.stringify(pin)); } catch {}
+                    renderEmergencyPins();
+                    focusEmergencyPin(pin.id);
+                    showToast("🆘 緊急ピンを出しました（デモモードのため、この端末だけに表示されます）");
+                    return;
+                }
+                const ready = await ensureServerReady();
+                if (!ready || !fbDb || !fsOps || !firebaseTransportUser) {
+                    showToast("⚠️ 緊急ピンを送信できませんでした。通信状況を確認するか、110・119に電話してください。");
+                    return;
+                }
+                const payload = {
+                    kind: "emergency",
+                    category: "🆘 緊急",
+                    lat: pos.lat, lng: pos.lng, approx: pos.approx,
+                    memo: "🆘 緊急ピン：事故や遭難などで助けが必要な人がいます。近くの人は様子を確認してください。本当に危険なときは110・119へ。",
+                    easyMemo: "【きんきゅう】たすけが ひつような ひとが います。ちかくの ひとは ようすを みてください。",
+                    target: "みんな", time: "いま",
+                    thanks: 0, thankedBy: [],
+                    confirmCount: 0, confirmedBy: [],
+                    reports: 0, reportedBy: [],
+                    resolved: false, penaltyApplied: false,
+                    authorName: activeAccount ? activeAccount.nickname : "ゲスト隊員",
+                    authorAccountId: activeAccount ? activeAccount.accountId : guestSessionId,
+                    authorUid: firebaseTransportUser.uid,
+                    createdAt: now, expiresAt: now + EMERGENCY_TTL_MS
+                };
+                const col = fsOps.collection(fbDb, "artifacts", appId, "public", "data", "danger_spots");
+                const ref = await withTimeout(fsOps.addDoc(col, payload), 6000);
+                const pin = { id: ref.id, ...payload };
+                try { localStorage.setItem(MY_EMERGENCY_KEY, JSON.stringify({ id: ref.id, createdAt: now })); } catch {}
+                emergencyPins = [pin, ...(emergencyPins || []).filter((p) => p.id !== ref.id)];
+                renderEmergencyPins();
+                focusEmergencyPin(ref.id);
+                showToast(pos.approx
+                    ? "🆘 緊急ピンを全員に表示しました（GPSが取れなかったため、地図の中心の位置です）"
+                    : "🆘 緊急ピンを全員に表示しました。安全な場所で待ってください。");
+            } catch (e) {
+                console.warn("緊急ピンの送信に失敗:", e);
+                showToast("⚠️ 緊急ピンを送信できませんでした。通信状況を確認するか、110・119に電話してください。");
+            } finally {
+                emergencySending = false;
+            }
+        }
+        function focusEmergencyPin(id) {
+            const list = activeEmergencyPins();
+            const pin = (id && list.find((p) => p.id === id)) || list[0];
+            if (!pin) return;
+            if (map) map.setView([pin.lat, pin.lng], Math.max(map.getZoom ? map.getZoom() : 15, 15));
+            openEmergencyPanel(pin.id);
+        }
+        function openEmergencyPanel(id) {
+            const pin = activeEmergencyPins().find((p) => p.id === id);
+            if (!pin) return;
+            selectedEmergencyId = id;
+            const timeEl = document.getElementById("emergency-panel-time");
+            if (timeEl) {
+                const d = new Date(pin.createdAt);
+                const hh = String(d.getHours()).padStart(2, "0");
+                const mm = String(d.getMinutes()).padStart(2, "0");
+                timeEl.innerText = `${emergencyAgeLabel(pin)}（${hh}:${mm}）に出されました`;
+            }
+            const note = document.getElementById("emergency-panel-note");
+            if (note) {
+                const notes = [];
+                if (pin.demo) notes.push("🎭 デモ表示です。この端末だけに表示されています。");
+                if (pin.approx) notes.push("⚠️ GPSが取れなかったため、位置はおおよその目安です。");
+                note.innerText = notes.join(" ");
+                note.classList.toggle("hidden", notes.length === 0);
+            }
+            const resolveBtn = document.getElementById("btn-emergency-resolve");
+            if (resolveBtn) resolveBtn.classList.toggle("hidden", !isOwnEmergencyPin(pin));
+            const panel = document.getElementById("emergency-panel");
+            if (panel) { panel.classList.remove("hidden"); panel.classList.add("flex"); }
+        }
+        function closeEmergencyPanel() {
+            selectedEmergencyId = null;
+            const panel = document.getElementById("emergency-panel");
+            if (panel) { panel.classList.add("hidden"); panel.classList.remove("flex"); }
+        }
+        function routeToEmergencyPin() {
+            const pin = activeEmergencyPins().find((p) => p.id === selectedEmergencyId);
+            if (!pin) return;
+            const lat = pin.lat, lng = pin.lng;
+            closeEmergencyPanel();
+            const input = document.getElementById("route-destination-input");
+            if (input) input.value = "🆘 緊急ピン";
+            if (isMapMaximized()) openMaximizedPanel("route");
+            else switchTab("route");
+            return drawTwoRoutesComparison("🆘 緊急ピン", lat, lng);
+        }
+        async function resolveEmergencyPin(id) {
+            const pin = activeEmergencyPins().find((p) => p.id === id);
+            if (!pin || !isOwnEmergencyPin(pin)) return false;
+            if (pin.demo) {
+                try { localStorage.removeItem(DEMO_EMERGENCY_KEY); } catch {}
+                renderEmergencyPins();
+                closeEmergencyPanel();
+                showToast("🆘 緊急ピンを解除しました（デモ表示）");
+                return true;
+            }
+            try {
+                const ready = await ensureServerReady();
+                if (!ready || !fbDb || !fsOps || !firebaseTransportUser) throw new Error("server unavailable");
+                const ref = fsOps.doc(fbDb, "artifacts", appId, "public", "data", "danger_spots", pin.id);
+                await withTimeout(fsOps.updateDoc(ref, { resolved: true, resolvedAt: Date.now() }), 6000);
+                emergencyPins = (emergencyPins || []).map((p) => p.id === pin.id ? { ...p, resolved: true } : p);
+                try { localStorage.removeItem(MY_EMERGENCY_KEY); } catch {}
+                renderEmergencyPins();
+                closeEmergencyPanel();
+                showToast("🆘 緊急ピンを解除しました");
+                return true;
+            } catch (e) {
+                console.warn("緊急ピンの解除に失敗:", e);
+                showToast("⚠️ 緊急ピンを解除できませんでした。通信状況を確認して、もう一度お試しください。");
+                return false;
+            }
+        }
+        function resolveSelectedEmergencyPin() {
+            if (!selectedEmergencyId) return;
+            if (!confirm("緊急ピンを解除しますか？\n全員の地図から消えます。")) return;
+            return resolveEmergencyPin(selectedEmergencyId);
         }
 
         function useCurrentLocationForPost() {
